@@ -745,7 +745,10 @@ enum Request<'a> {
     Pair {
         link: &'a str,
     },
-    PrepareScratch,
+    PrepareScratch {
+        #[serde(skip)]
+        draft: Option<String>,
+    },
     PickLandingProject,
     PrepareLanding {
         project: Option<String>,
@@ -1167,7 +1170,7 @@ impl Desktop {
                     request,
                     Request::Thread { .. }
                         | Request::PrepareThread { .. }
-                        | Request::PrepareScratch
+                        | Request::PrepareScratch { .. }
                         | Request::Disconnect
                 ))
         {
@@ -1187,7 +1190,9 @@ impl Desktop {
         let starting_local = matches!(request, Request::Local);
         self.request_draft = match &request {
             Request::LaunchThread { operation, .. } => Some(operation.clone()),
-            Request::PrepareThread { draft, .. } => draft.clone(),
+            Request::PrepareThread { draft, .. } | Request::PrepareScratch { draft } => {
+                draft.clone()
+            }
             _ => None,
         };
         self.hold_clipboard_files(self.request_id, &request);
@@ -1831,13 +1836,20 @@ impl Desktop {
                 base,
                 worktree,
             } => {
-                self.leave_visible_thread();
-                self.close_conversation_inspectors();
                 let draft = if landing {
                     None
                 } else {
                     self.request_draft.take()
                 };
+                if let Some(id) = &draft {
+                    if self.new_threads.active.as_ref() != Some(id) {
+                        return;
+                    }
+                    self.new_threads.retarget(id, &record, worktree, &base);
+                    self.history.retain(&self.workspace, &self.new_threads);
+                }
+                self.leave_visible_thread();
+                self.close_conversation_inspectors();
                 let id = self.new_threads.configure(
                     project,
                     choices,
