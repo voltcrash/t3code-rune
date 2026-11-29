@@ -1,8 +1,8 @@
 use super::workspace_files::{Input as FileInput, Location};
 use super::{Desktop, NEW_THREAD_ICON, SCRATCH_ICON, Workspace, add_project, label};
 use rune::{
-    Cx, El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon,
-    row, spacer, text_input, tok,
+    Color, Cx, El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, Shadow, TextEdit, TextStyle, Tx,
+    col, el, icon, row, spacer, text_input, tok,
 };
 use rune_kit::glyphs;
 use std::borrow::Cow;
@@ -820,24 +820,44 @@ fn key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlays: &mut Vec<El>) {
+pub(super) fn overlay(
+    s: &Desktop,
+    cx: &Cx<Desktop>,
+    theme: &tok::Theme,
+    titlebar: f32,
+    overlays: &mut Vec<El>,
+) {
     let Some(p) = &s.palette else { return };
     let colors = *theme;
     let dark = s.dark(cx);
-    let bounds = cx.layout_size("workspace").unwrap_or([1100.0, 780.0]);
-    let top = (bounds[1] * if bounds[0] < 640.0 { 0.04 } else { 0.10 }).max(48.0);
-    let mut content_height: f32 = 12.0;
+    let [width, viewport_height] = cx.layout_size("workspace").unwrap_or([1100.0, 780.0]);
+    let narrow = width < 640.0;
+    let bottom = if narrow {
+        (viewport_height * 0.04).max(16.0)
+    } else {
+        viewport_height * 0.10
+    };
+    let top = if narrow {
+        bottom
+    } else {
+        (viewport_height * 0.25)
+            .min(viewport_height - bottom - 420.0)
+            .max(bottom)
+    }
+    .max(titlebar + 8.0);
+    let header_height = if narrow { 52.0 } else { 48.0 };
+    let mut content_height: f32 = 16.0;
     let mut group = "";
     for item in p.items.iter().take(11) {
         if item.group != group {
-            content_height += 30.0;
+            content_height += 28.0;
             group = item.group;
         }
         content_height += item.height();
     }
-    let height = (89.0 + content_height.max(52.0))
+    let height = (2.0 + header_height + content_height.max(52.0) + 41.0)
         .min(420.0)
-        .min(bounds[1] - top - 16.0);
+        .min((viewport_height - top - bottom).max(0.0));
     let placeholder = if matches!(p.page, Page::Files { .. }) {
         "Search files"
     } else if matches!(p.page, Page::Root) {
@@ -864,7 +884,7 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
             tx.scroll_to("palette-scroll", 0.0, 0.0);
         })
         .on_input_key(key);
-    let mut header = row().w_full().h(48.0).px(16.0).gap(8.0).center_y();
+    let mut header = row().w_full().h(header_height).px(16.0).gap(8.0).center_y();
     if !matches!(p.page, Page::Root) {
         header = header.child(
             super::action_with_tx("‹", theme, true, |s, tx| s.palette_page(Page::Root, tx))
@@ -985,12 +1005,12 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                     });
                 let mut block = col().w_full();
                 if i == 0 || p.items[i - 1].group != item.group {
-                    block = block.child(
-                        label(item.group, 12.0, 500.0, colors.text_secondary)
-                            .px(8.0)
-                            .pt(10.0)
-                            .pb(4.0),
-                    );
+                    block = block.child(row().h(28.0).px(8.0).center_y().child(label(
+                        item.group,
+                        12.0,
+                        500.0,
+                        colors.text_secondary,
+                    )));
                 }
                 block.child(option)
             },
@@ -1016,6 +1036,8 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
         .h(40.0)
         .gap(5.0)
         .center_y()
+        .corners([0.0, 0.0, 15.0, 15.0])
+        .fill(theme.text.alpha(0.025))
         .children(
             [("↑ ↓", "Navigate"), ("Enter", "Select"), ("Esc", "Close")]
                 .into_iter()
@@ -1030,7 +1052,7 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                     ]
                 }),
         );
-    let panel = col()
+    let mut panel = col()
         .key("command-palette")
         .role("dialog")
         .label("Command palette")
@@ -1039,8 +1061,24 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
         .max_w(576.0)
         .h(height)
         .radius(16.0)
-        .border(1.0, theme.separator)
-        .fill(theme.bg)
+        .border(
+            1.0,
+            if dark {
+                Color::WHITE.alpha(0.08)
+            } else {
+                theme.text.alpha(0.10)
+            },
+        )
+        .border_layout()
+        .backdrop_blur(if dark { 16.0 } else { 12.0 })
+        .fill(theme.bg.alpha(0.80))
+        .box_shadow(Shadow {
+            y: 24.0,
+            blur: if dark { 72.0 } else { 64.0 },
+            spread: if dark { -20.0 } else { -24.0 },
+            color: Color::BLACK.alpha(if dark { 0.90 } else { 0.65 }),
+            ..Default::default()
+        })
         .child(header)
         .child(
             col()
@@ -1051,22 +1089,30 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                 .min_h(0.0)
                 .w_full()
                 .px(8.0)
-                .py(6.0)
+                .py(8.0)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
                 .child(result),
         )
-        .child(el().h(1.0).w_full().fill(theme.separator))
+        .child(el().h(1.0).w_full().fill(theme.text.alpha(0.07)))
         .child(footer)
         .modal(true, Desktop::dismiss_palette)
         .modal_click_outside(true);
+    if dark {
+        panel = panel.box_shadow(Shadow {
+            y: 1.0,
+            color: Color::WHITE.alpha(0.04),
+            inset: true,
+            ..Default::default()
+        });
+    }
     overlays.push(
         el().absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .backdrop_blur(3.0)
-            .fill(rune::Color::BLACK.alpha(0.4))
+            .backdrop_blur(4.0)
+            .fill(theme.bg.alpha(if dark { 0.64 } else { 0.60 }))
             .a11y_hidden(),
     );
     overlays.push(
