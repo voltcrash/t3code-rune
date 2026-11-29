@@ -7,6 +7,12 @@ use rune::{
 use rune_kit::glyphs;
 use std::borrow::Cow;
 
+#[derive(Default, serde::Deserialize)]
+pub(crate) struct ProjectPickerLabels {
+    current: String,
+    location: String,
+}
+
 #[derive(Clone, Copy)]
 enum Action {
     NewThread(usize),
@@ -249,6 +255,16 @@ struct Item {
     action: Action,
 }
 
+impl Item {
+    fn height(&self) -> f32 {
+        if matches!(self.action, Action::StartInProject(_)) {
+            48.
+        } else {
+            32.
+        }
+    }
+}
+
 pub(crate) struct Palette {
     query: TextEdit,
     page: Page,
@@ -260,6 +276,13 @@ pub(crate) struct Palette {
 }
 
 impl Palette {
+    fn numbered_projects(&self) -> impl Iterator<Item = &Item> {
+        self.items
+            .iter()
+            .filter(|item| matches!(item.action, Action::StartInProject(_)))
+            .take(9)
+    }
+
     pub(crate) fn reveal_selection(&self, tx: &mut Tx) {
         if let Some(i) = self.selected {
             tx.scroll_into_view(format!("palette-rows/{}", self.items[i].key));
@@ -380,9 +403,21 @@ impl Palette {
             _ => {}
         }
         if !matches!(self.page, Page::Project(_)) {
+            let picking = matches!(self.page, Page::PickProject);
+            let location_matches = picking
+                && ws
+                    .project_picker_labels
+                    .location
+                    .to_lowercase()
+                    .contains(&query);
             for (i, p) in ws.projects.iter().enumerate() {
-                if !p.archived && !p.scratch && p.search_title.contains(&query) {
-                    let action = if matches!(self.page, Page::PickProject) {
+                if !p.archived
+                    && !p.scratch
+                    && (p.search_title.contains(&query)
+                        || location_matches
+                        || (picking && p.path.to_lowercase().contains(&query)))
+                {
+                    let action = if picking {
                         Action::StartInProject(i)
                     } else {
                         Action::Project(i)
@@ -732,6 +767,19 @@ fn key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     match ev.key {
+        Key::Command(digit @ '1'..='9')
+            if matches!(p.page, Page::PickProject) && !ev.mods.alt && !ev.mods.shift =>
+        {
+            let index = digit as usize - '1' as usize;
+            let Some(item) = p.numbered_projects().nth(index) else {
+                return true;
+            };
+            let action = item.action;
+            let target = item.key.clone();
+            if !tx.key_repeat() {
+                s.choose_palette(action, &target, tx);
+            }
+        }
         Key::Command('n')
             if matches!(p.page, Page::PickProject)
                 && ev.mods.alt
@@ -775,6 +823,7 @@ fn key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlays: &mut Vec<El>) {
     let Some(p) = &s.palette else { return };
     let colors = *theme;
+    let dark = s.dark(cx);
     let bounds = cx.layout_size("workspace").unwrap_or([1100.0, 780.0]);
     let top = (bounds[1] * if bounds[0] < 640.0 { 0.04 } else { 0.10 }).max(48.0);
     let mut content_height: f32 = 12.0;
@@ -784,7 +833,7 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
             content_height += 30.0;
             group = item.group;
         }
-        content_height += 32.0;
+        content_height += item.height();
     }
     let height = (89.0 + content_height.max(52.0))
         .min(420.0)
@@ -845,6 +894,49 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                         item.action.hint(&s.workspace),
                     )
                 };
+                let mut title_view = label(&title, 14., 400., colors.text).truncate().shrink();
+                let glyph = if matches!(item.action, Action::OpenFile) {
+                    rune_kit::file_icon(&item.key)
+                } else {
+                    item.action.icon()
+                };
+                let mut mark = icon(glyph, 16.).color(colors.text_secondary);
+                let mut hint = Cow::Borrowed(hint);
+                if let Action::StartInProject(index) = item.action {
+                    let project = &s.workspace.projects[index];
+                    if let Some(badge) = project.badge(s.workspace.feed, dark) {
+                        mark = badge;
+                    }
+                    let current = s
+                        .new_threads
+                        .active
+                        .as_deref()
+                        .or_else(|| s.workspace.visible_thread().map(|t| t.project.as_str()));
+                    let labels = &s.workspace.project_picker_labels;
+                    let metadata = [
+                        (current == Some(project.id.as_str())).then_some(labels.current.as_str()),
+                        Some(labels.location.as_str()),
+                        Some(project.path.as_str()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                    title_view = col().min_w(0.).shrink().child(title_view).child(
+                        label(&metadata, 12., 400., colors.text_secondary)
+                            .truncate()
+                            .help_when_truncated(&metadata),
+                    );
+                    if let Some(slot) = p.numbered_projects().position(|row| row.key == item.key) {
+                        let modifier = if cfg!(target_os = "macos") {
+                            "⌘"
+                        } else {
+                            "Ctrl+"
+                        };
+                        hint = Cow::Owned(format!("{modifier}{}", slot + 1));
+                    }
+                }
                 let target = item.key.clone();
                 let mut option = row()
                     .key("option")
@@ -856,27 +948,17 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                     })
                     .no_window_drag()
                     .w_full()
-                    .h(32.0)
+                    .h(item.height())
                     .px(8.0)
                     .gap(8.0)
                     .center_y()
                     .radius(5.0)
-                    .child(
-                        icon(
-                            if matches!(item.action, Action::OpenFile) {
-                                rune_kit::file_icon(&item.key)
-                            } else {
-                                item.action.icon()
-                            },
-                            16.0,
-                        )
-                        .color(colors.text_secondary),
-                    )
-                    .child(label(&title, 14.0, 400.0, colors.text).truncate().shrink())
+                    .child(mark)
+                    .child(title_view)
                     .child(spacer());
                 if !hint.is_empty() {
                     option = option.child(
-                        label(hint, 12.0, 400.0, colors.text_secondary)
+                        label(&hint, 12.0, 400.0, colors.text_secondary)
                             .shrink()
                             .truncate(),
                     );
@@ -913,7 +995,7 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
                 block.child(option)
             },
         )
-        .virtual_rows_version((p.revision, s.dark(cx)));
+        .virtual_rows_version((p.revision, dark));
     let result = if p.items.is_empty() {
         label(
             match &p.page {
@@ -1011,7 +1093,7 @@ mod tests {
         app.can_operate = true;
         let projects = ["first", "second"].map(|id| {
             serde_json::from_value(serde_json::json!({
-                "id": id, "title": id, "path": id, "scratch": false, "archived": false
+                "id": id, "title": id, "path": format!("/work/{id}/checkout"), "scratch": false, "archived": false
             }))
             .unwrap()
         });
@@ -1032,6 +1114,19 @@ mod tests {
             .map(|item| item.action.title(&app.workspace))
             .collect();
         assert_eq!(titles, ["first", "No project", "second"]);
+        app.palette.as_mut().unwrap().query = TextEdit::new("/work/second");
+        app.filter_palette(false);
+        let picker = app.palette.as_ref().unwrap();
+        assert_eq!(picker.items.len(), 1);
+        assert_eq!(picker.items[0].key, "new-thread-second");
+        let jump = |digit| rune::KeyEvent {
+            key: Key::Command(digit),
+            mods: Default::default(),
+        };
+        assert!(key(&mut app, &jump('2'), &mut Tx::default()));
+        assert!(app.palette.is_some());
+        assert!(key(&mut app, &jump('1'), &mut Tx::default()));
+        assert!(app.palette.is_none());
     }
 
     #[test]

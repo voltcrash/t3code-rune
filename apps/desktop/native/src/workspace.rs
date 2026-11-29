@@ -311,6 +311,7 @@ pub(super) struct Workspace {
     pub(super) refresh_request: Option<u64>,
     pub(super) refresh_after_edit: Option<u64>,
     pub(crate) details: thread_details::Details,
+    pub(crate) project_picker_labels: palette::ProjectPickerLabels,
     actions: thread_actions::Actions,
     pub(crate) browser: crate::browser::Browser,
     pub(crate) issues: crate::issues::Issues,
@@ -391,6 +392,7 @@ impl Workspace {
     pub fn new() -> Self {
         Self {
             sequence: 0,
+            project_picker_labels: Default::default(),
             drawer: Default::default(),
             sidebar_relocated: Default::default(),
             environment_id: None,

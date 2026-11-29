@@ -1462,6 +1462,10 @@ async function handleWorkspaceRequest(request, reply) {
       reply({
         type: "connected",
         label: session.label,
+        project_picker_labels: {
+          current: m(msg("Current", { $context: "this project is the current one" })),
+          location: host ? m(msg("Local", { $context: "machine location" })) : session.label,
+        },
         composer_hints: {
           message: m(msg("Ask anything. @ files, $ skills, / commands")),
           type_answer: m(msg("Type your answer")),
