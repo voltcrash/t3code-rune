@@ -128,7 +128,7 @@ impl Desktop {
 
     fn details_path(&self) -> Option<&str> {
         if let Some(id) = self.new_threads.active_project() {
-            if self.new_threads.details_checkout().0 {
+            if self.details_checkout().0 {
                 return None;
             }
             return self.workspace.project(id).map(|p| p.path.as_str());
@@ -375,7 +375,7 @@ fn context_row(s: &Desktop, settings: &Settings, theme: &tok::Theme) -> El {
         .active_project()
         .and_then(|id| s.workspace.project(id))
     {
-        let (worktree, editable) = s.new_threads.details_checkout();
+        let (worktree, editable) = s.details_checkout();
         (
             if worktree {
                 &*labels.worktree
@@ -507,7 +507,7 @@ pub(super) fn menu(s: &Desktop, kit: &Kit, overlays: &mut Vec<El>) {
             );
         }
         ContextAction::Checkout(draft) => {
-            let (active, editable) = s.new_threads.details_checkout();
+            let (active, editable) = s.details_checkout();
             for (worktree, text) in [
                 (false, &settings.labels.checkout),
                 (true, &settings.labels.worktree),
@@ -520,7 +520,7 @@ pub(super) fn menu(s: &Desktop, kit: &Kit, overlays: &mut Vec<El>) {
                         .on_select_tx(move |s: &mut Desktop, tx| {
                             s.workspace.details.menu = None;
                             if s.new_threads.active.as_ref() == Some(&draft) && !s.pending {
-                                s.new_threads.set_details_checkout(worktree);
+                                s.set_details_checkout(worktree);
                             }
                             tx.focus_when_shown("details-context", true);
                         }),

@@ -2397,8 +2397,13 @@ try {
         });
     } else if (request?.type === "watchgit") {
       if (workspaceFeed?.watch === request.watch)
-        workspaceFeed.git.select(request.id, request.selection ?? null, (nonRepo) =>
-          reply({ type: "gitstatus", watch: request.watch, non_repo: nonRepo }),
+        workspaceFeed.git.select(request.id, request.selection ?? null, (nonRepo, tracksGit) =>
+          reply({
+            type: "gitstatus",
+            watch: request.watch,
+            non_repo: nonRepo,
+            tracks_git: tracksGit,
+          }),
         );
     } else if (request?.type === "initgit") {
       const feed = workspaceFeed;

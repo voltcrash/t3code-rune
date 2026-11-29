@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { openEnvironmentRpc } from "../src/native/environmentRpc.ts";
+import { watchWorkspaceGit } from "../src/native/workspaceGit.ts";
 import { watchWorkspace } from "../src/native/workspaceFeed.ts";
 
 vi.mock("../src/native/environmentRpc.ts", () => ({ openEnvironmentRpc: vi.fn() }));
@@ -84,3 +85,36 @@ it.each([true, false])(
     }
   },
 );
+
+it("allows worktrees in a plain project only while it tracks a Git folder", async () => {
+  const controller = new AbortController();
+  let project = { id: "plain", tracks_folders: false };
+  let folders = [{ state: "git" }];
+  const listFolders = vi.fn(() => Effect.succeed({ folders }));
+  let change = Promise.withResolvers();
+  const git = watchWorkspaceGit(controller.signal, { vcsBranchStatus: true }, () => project);
+  try {
+    git.connect({
+      [WS_METHODS.subscribeVcsBranch]: () =>
+        Stream.make({ isRepo: false, refName: null }).pipe(Stream.concat(Stream.never)),
+      [WS_METHODS.workspaceListFolders]: listFolders,
+    });
+    git.select(1, { draft: true, target: "plain", cwd: "/plain" }, (nonRepo, tracksGit) => {
+      if (nonRepo) change.resolve(tracksGit);
+    });
+    expect(await change.promise).toBe(false);
+    expect(listFolders).not.toHaveBeenCalled();
+    project = { ...project, tracks_folders: true };
+    change = Promise.withResolvers();
+    git.reconcile();
+    expect(await change.promise).toBe(true);
+    expect(listFolders).toHaveBeenCalledWith({ projectId: "plain" });
+    folders = [{ state: "plain" }];
+    project = { ...project };
+    change = Promise.withResolvers();
+    git.reconcile();
+    expect(await change.promise).toBe(false);
+  } finally {
+    controller.abort();
+  }
+});
