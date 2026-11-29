@@ -280,7 +280,23 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
             button("New thread", &NEW_THREAD_ICON, theme)
                 .key("new-thread")
                 .disabled(s.pending)
-                .on_press(Desktop::new_thread_in_workspace),
+                .on_drag(|s: &mut Desktop, drag, tx| {
+                    if drag.phase == rune::Phase::Up {
+                        // The key may already be up when Rune dispatches the click on the next frame.
+                        s.workspace.new_thread_release =
+                            tx.input_time().map(|at| (at, drag.mods.shift));
+                    }
+                    tx.live_only();
+                })
+                .on_press_tx(|s: &mut Desktop, tx| {
+                    let shift = s
+                        .workspace
+                        .new_thread_release
+                        .take()
+                        .filter(|(at, _)| Some(*at) == tx.input_time())
+                        .map_or(tx.mods().shift, |(_, shift)| shift);
+                    s.new_thread_in_workspace(shift, tx);
+                }),
         );
     }
     bar

@@ -13,6 +13,7 @@ enum Action {
     StartInProject(usize),
     PickProject,
     Scratch,
+    NoProject,
     AddProject,
     Projects,
     PullRequests,
@@ -47,7 +48,7 @@ impl Action {
             Self::Thread(i) => format!("thread-{}", ws.threads[i].id),
             Self::Project(i) => format!("project-{}", ws.projects[i].id),
             Self::PickProject => "pick-project".into(),
-            Self::Scratch => "scratch".into(),
+            Self::Scratch | Self::NoProject => "scratch".into(),
             Self::AddProject => "add-project".into(),
             Self::Projects => "projects".into(),
             Self::PullRequests => "pull-requests".into(),
@@ -77,6 +78,7 @@ impl Action {
             Self::NewThread(i) => return format!("New thread in {}", ws.projects[i].title).into(),
             Self::PickProject => "New thread in...",
             Self::Scratch => "New thread without a project",
+            Self::NoProject => "No project",
             Self::AddProject => "Add project",
             Self::Projects => "Projects",
             Self::Disconnect => "Disconnect",
@@ -150,8 +152,8 @@ impl Action {
     fn hint(self, ws: &Workspace) -> &str {
         match self {
             Self::PickProject | Self::Project(_) => "›",
-            Self::Scratch if cfg!(target_os = "macos") => "⌥⌘N",
-            Self::Scratch => "Ctrl+Alt+N",
+            Self::Scratch | Self::NoProject if cfg!(target_os = "macos") => "⌥⌘N",
+            Self::Scratch | Self::NoProject => "Ctrl+Alt+N",
             Self::Back if cfg!(target_os = "macos") => "⌘[",
             Self::Back => "Ctrl+[",
             Self::Forward if cfg!(target_os = "macos") => "⌘]",
@@ -180,7 +182,7 @@ impl Action {
     fn icon(&self) -> &'static Icon {
         match self {
             Self::NewThread(_) | Self::StartInProject(_) | Self::PickProject => &NEW_THREAD_ICON,
-            Self::Thread(_) | Self::Scratch => &SCRATCH_ICON,
+            Self::Thread(_) | Self::Scratch | Self::NoProject => &SCRATCH_ICON,
             Self::AddProject | Self::Project(_) | Self::Projects => &glyphs::FOLDER,
             Self::GoToFile | Self::OpenFile => &glyphs::SEARCH,
             Self::TogglePanelMaximized => &super::panel_maximize::MAXIMIZE,
@@ -393,6 +395,22 @@ impl Palette {
                 }
             }
         }
+        if matches!(self.page, Page::PickProject)
+            && write
+            && ws.scratch_available
+            && ["no project", "without project", "none"]
+                .iter()
+                .any(|term| term.contains(&query))
+        {
+            items.insert(
+                items.len().min(1),
+                Item {
+                    key: Action::NoProject.key(ws),
+                    group: "Projects",
+                    action: Action::NoProject,
+                },
+            );
+        }
         if !matches!(self.page, Page::PickProject) {
             let recent = matches!(self.page, Page::Root) && query.is_empty();
             let mut threads: Vec<_> = ws
@@ -572,13 +590,24 @@ impl Desktop {
             self.dismiss_palette();
             return;
         }
+        self.open_palette(Page::Root, tx);
+    }
+
+    pub(super) fn show_new_thread_picker(&mut self, tx: &mut Tx) {
+        self.open_palette(Page::PickProject, tx);
+    }
+
+    fn open_palette(&mut self, page: Page, tx: &mut Tx) {
         if self.settings_open || self.environment.is_none() || self.pending {
             return;
         }
         self.workspace.project_scope.close();
         self.permission_menu = None;
         self.models.close();
-        self.palette = Some(Palette::new());
+        self.palette = Some(Palette {
+            page,
+            ..Palette::new()
+        });
         self.filter_palette(false);
         tx.focus("palette-query", true);
     }
@@ -653,7 +682,7 @@ impl Desktop {
             Action::NewThread(i) | Action::StartInProject(i) => {
                 self.prepare_thread(&self.workspace.projects[i].id.clone())
             }
-            Action::Scratch => self.prepare_scratch(),
+            Action::Scratch | Action::NoProject => self.prepare_scratch(),
             Action::Thread(i) => self.open_thread(&self.workspace.threads[i].id.clone()),
             Action::Back => self.navigate_history(false, tx),
             Action::Forward => self.navigate_history(true, tx),
@@ -703,6 +732,17 @@ fn key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     match ev.key {
+        Key::Command('n')
+            if matches!(p.page, Page::PickProject)
+                && ev.mods.alt
+                && !ev.mods.shift
+                && s.can_operate
+                && s.workspace.scratch_available =>
+        {
+            if !tx.key_repeat() {
+                s.choose_palette(Action::NoProject, "scratch", tx);
+            }
+        }
         Key::Down | Key::Up => {
             if !p.items.is_empty() {
                 p.selected = Some(match (ev.key == Key::Down, p.selected) {
@@ -963,6 +1003,36 @@ pub(super) fn overlay(s: &Desktop, cx: &Cx<Desktop>, theme: &tok::Theme, overlay
 mod tests {
     use super::*;
     use crate::{LiveUpdate, Reply, WorkerMessage};
+
+    #[test]
+    fn new_thread_with_multiple_projects_offers_a_choice_even_from_an_open_thread() {
+        let mut app = Desktop::new();
+        app.environment = Some("test".into());
+        app.can_operate = true;
+        let projects = ["first", "second"].map(|id| {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "title": id, "path": id, "scratch": false, "archived": false
+            }))
+            .unwrap()
+        });
+        let thread = serde_json::from_value(serde_json::json!({
+            "id": "thread", "project": "first", "title": "Open thread", "status": "idle",
+            "model": "test", "settled": false
+        }))
+        .unwrap();
+        app.workspace.replace(projects.into(), vec![thread]);
+        app.open_thread("thread");
+        app.workspace.scratch_available = true;
+        app.new_thread_in_workspace(false, &mut Tx::default());
+        let picker = app.palette.as_ref().expect("choose a project");
+        assert!(matches!(picker.page, Page::PickProject));
+        let titles: Vec<_> = picker
+            .items
+            .iter()
+            .map(|item| item.action.title(&app.workspace))
+            .collect();
+        assert_eq!(titles, ["first", "No project", "second"]);
+    }
 
     #[test]
     fn recent_threads_rank_activity_before_applying_the_twelve_row_limit() {
