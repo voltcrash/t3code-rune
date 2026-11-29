@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Descartar borrador",
   "efbb7a3db4ec98a2": "Descartado,",
   "38fb2b94e5b0d575": "Descartados {count},",
-  "992fa6e20cf2d8dc": "{shortcut} para deshacer"
+  "992fa6e20cf2d8dc": "{shortcut} para deshacer",
+  "cc84bfe0ee5d0174": "Proyectos",
+  "1c8fc3c4a42949ab": "Proyectos: {projects}",
+  "d2ccdb8cd3297212": "Añadir proyecto",
+  "e54720cac68f2adb": "Todos los proyectos",
+  "a46a6467883575a4": "Buscar proyectos...",
+  "77ce79d865716719": "No hay proyectos que coincidan."
 }

@@ -1230,6 +1230,14 @@ fn multiline_thread_card(
     }
 }
 
+fn sidebar_fill(dark: bool) -> rune::Color {
+    if dark {
+        rune::Color::BLACK
+    } else {
+        rune::oklch(0.985, 0., 0.)
+    }
+}
+
 fn sidebar_border(s: &Desktop, dark: bool) -> rune::Color {
     let (border, foreground) = if dark {
         (
@@ -1676,11 +1684,7 @@ fn sidebar(
         .w(width)
         .h_full()
         .clip_rounded(0.)
-        .fill(if dark {
-            rune::Color::BLACK
-        } else {
-            rune::oklch(0.985, 0., 0.)
-        })
+        .fill(sidebar_fill(dark))
         .child(crate::stage::sidebar_grain(width, height))
         .children(s.stage.backdrop(dark, width))
         .child(content)
