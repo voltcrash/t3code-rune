@@ -816,13 +816,6 @@ impl Desktop {
             self.filter_palette(true);
         }
     }
-    pub(super) fn prepare_scratch(&mut self) {
-        if self.can_operate && self.workspace.scratch_available && !self.pending {
-            self.close_sidebar_drawer();
-            self.send(Request::PrepareScratch);
-        }
-    }
-
     pub(super) fn new_thread_in_workspace(&mut self, current_project: bool, tx: &mut Tx) {
         if self.pending || !self.can_operate {
             return;

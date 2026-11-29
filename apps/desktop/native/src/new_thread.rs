@@ -48,6 +48,7 @@ struct LaunchDraft {
     base: TextEdit,
     checkout_branch: String,
     worktree: bool,
+    checkout_override: Option<bool>,
     model: Option<String>,
     picked: Option<Choice>,
     choices: Vec<Choice>,
@@ -77,7 +78,9 @@ impl NewThreads {
     }
     pub(crate) fn set_details_checkout(&mut self, worktree: bool) {
         if self.details_checkout().1 {
-            self.current().worktree = worktree;
+            let draft = self.current();
+            draft.worktree = worktree;
+            draft.checkout_override = Some(worktree);
         }
     }
     pub(super) fn prompt(&self, id: &str) -> Option<&TextEdit> {
@@ -173,6 +176,7 @@ impl NewThreads {
                 base: TextEdit::new(base),
                 checkout_branch: base.to_owned(),
                 worktree,
+                checkout_override: None,
                 model: None,
                 picked: None,
                 choices: Vec::new(),
@@ -188,6 +192,42 @@ impl NewThreads {
         }
         id
     }
+    pub(super) fn retarget(
+        &mut self,
+        id: &str,
+        project: &crate::Project,
+        worktree: bool,
+        base: &str,
+    ) {
+        let Some(draft) = self.drafts.get_mut(id) else {
+            return;
+        };
+        if draft.project == project.id || draft.uncertain || !draft.has_content() {
+            return;
+        }
+        if self
+            .preferred_by_project
+            .get(&draft.project)
+            .is_some_and(|preferred| preferred == id)
+        {
+            self.preferred_by_project.remove(&draft.project);
+        }
+        draft.project.clone_from(&project.id);
+        draft.base = TextEdit::new(base);
+        draft.worktree = !project.scratch && draft.checkout_override.unwrap_or(worktree);
+        if let Some(previous) = self
+            .preferred_by_project
+            .insert(project.id.clone(), id.to_owned())
+            && previous != id
+            && self
+                .drafts
+                .get(&previous)
+                .is_some_and(|old| !old.uncertain && !old.has_content())
+        {
+            self.forget(&previous);
+        }
+    }
+
     pub fn mark_unconfirmed(&mut self, id: &str, uncertain: bool) {
         if let Some(draft) = self.drafts.get_mut(id) {
             draft.uncertain = uncertain;
@@ -473,14 +513,40 @@ impl Desktop {
         }
     }
     pub fn prepare_thread(&mut self, project: &str) {
-        if self.can_operate && !self.pending {
-            self.close_sidebar_drawer();
-            self.send(Request::PrepareThread {
+        self.prepare_project_draft(Some(project), None);
+    }
+
+    pub(super) fn prepare_scratch(&mut self) {
+        self.prepare_project_draft(None, None);
+    }
+
+    fn prepare_project_draft(&mut self, project: Option<&str>, draft: Option<String>) {
+        if !self.can_operate || self.pending {
+            return;
+        }
+        let request = match project {
+            Some(project) => Request::PrepareThread {
                 project: project.to_owned(),
-                draft: None,
-            });
+                draft,
+            },
+            None if self.workspace.scratch_available => Request::PrepareScratch { draft },
+            None => return,
+        };
+        self.close_sidebar_drawer();
+        self.send(request);
+    }
+
+    fn choose_composer_project(&mut self, project: Option<&str>) {
+        let Some(id) = self.new_threads.active.as_ref() else {
+            return;
+        };
+        let draft = &self.new_threads.drafts[id];
+        if Some(draft.project.as_str()) != project {
+            let written = (!draft.uncertain && draft.has_content()).then(|| id.clone());
+            self.prepare_project_draft(project, written);
         }
     }
+
     pub(super) fn launch(&mut self) {
         if self.finish_dictation(true) {
             return;
@@ -619,8 +685,8 @@ pub(super) fn view(
                 .disabled(locked)
                 .focusable(!locked)
                 .on_press(|s: &mut Desktop| {
-                    let draft = s.new_threads.current();
-                    draft.worktree = !draft.worktree;
+                    let (worktree, _) = s.new_threads.details_checkout();
+                    s.new_threads.set_details_checkout(!worktree);
                 }),
         );
     }
@@ -728,11 +794,7 @@ pub(super) fn view(
                     }),
             ),
     )
-    .on_choose(|s, id, _| {
-        if s.new_threads.active_project() != Some(id) {
-            s.prepare_thread(id);
-        }
-    })
+    .on_choose(|s, id, _| s.choose_composer_project(Some(id)))
     .build(kit, overlays);
     let mut headline = if inline { row() } else { col() };
     headline = headline.w(heading_width).center().gap(8.);
@@ -762,7 +824,7 @@ pub(super) fn view(
             "or start without a project",
             theme,
             !s.pending,
-            Desktop::prepare_scratch,
+            |s| s.choose_composer_project(None),
         ));
     }
     let list = target.list(&draft.files, &draft.prompt, theme, locked, s, draft_preview);
@@ -910,6 +972,62 @@ mod tests {
         drafts.leave();
         start(&mut drafts);
         assert_eq!(drafts.active.as_ref(), Some(&first));
+    }
+
+    #[test]
+    fn choosing_another_project_keeps_the_written_draft() {
+        let mut app = Desktop::new();
+        let prepare = |app: &mut Desktop, project: &str, scratch: bool, worktree: bool| {
+            let record = serde_json::from_value(serde_json::json!({
+                "id":project, "title":project, "path":project, "scratch":scratch, "archived":false
+            }))
+            .unwrap();
+            app.pending = true;
+            app.request_draft = app.new_threads.active.clone();
+            app.receive(crate::WorkerMessage {
+                id: Some(app.request_id),
+                reply: crate::Reply::LaunchOptions {
+                    record,
+                    project: project.into(),
+                    choices: vec![],
+                    permissions: Default::default(),
+                    base: format!("{project}-main"),
+                    worktree,
+                },
+            });
+        };
+        let drafts = &mut app.new_threads;
+        let empty = drafts.configure(
+            "scratch".into(),
+            vec![],
+            Default::default(),
+            false,
+            "",
+            None,
+        );
+        let sibling = drafts.configure("b".into(), vec![], Default::default(), false, "", None);
+        drafts.current().prompt.insert("separate draft");
+        let id = drafts.configure("a".into(), vec![], Default::default(), false, "", None);
+        drafts.current().files.push(Attachment::local("photo.png"));
+        prepare(&mut app, "b", false, true);
+        assert_eq!(app.new_threads.active.as_ref(), Some(&id));
+        let moved = app.new_threads.current();
+        assert_eq!(moved.files[0].path, "photo.png");
+        assert!(moved.worktree);
+        assert_eq!(moved.base.text, "b-main");
+        assert_eq!(app.new_threads.preferred_by_project.get("b"), Some(&id));
+        assert!(!app.new_threads.preferred_by_project.contains_key("a"));
+        assert_eq!(
+            app.new_threads.drafts[&sibling].prompt.text,
+            "separate draft"
+        );
+        app.new_threads.set_details_checkout(true);
+        prepare(&mut app, "scratch", true, false);
+        assert!(!app.new_threads.current().worktree);
+        assert!(!app.new_threads.has_draft(&empty));
+        prepare(&mut app, "a", false, false);
+        assert!(app.new_threads.current().worktree);
+        assert_eq!(app.new_threads.current().base.text, "a-main");
     }
 
     #[test]
