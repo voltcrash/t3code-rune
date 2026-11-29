@@ -246,6 +246,8 @@ enum Reply {
     Connected {
         label: String,
         #[serde(default)]
+        project_picker_labels: workspace::palette::ProjectPickerLabels,
+        #[serde(default)]
         mention_labels: Box<mentions::Labels>,
         composer_hints: Box<composer::Hints>,
         #[serde(default)]
@@ -1703,6 +1705,7 @@ impl Desktop {
             }
             Reply::Connected {
                 label,
+                project_picker_labels,
                 mention_labels,
                 composer_hints,
                 attachment_labels,
@@ -1742,6 +1745,7 @@ impl Desktop {
                 self.terminal_read = terminal_read;
                 self.terminal_write = terminal_write;
                 self.workspace.details.settings = details;
+                self.workspace.project_picker_labels = project_picker_labels;
                 self.mentions.labels = *mention_labels;
                 self.composer_hints = *composer_hints;
                 self.workspace.attachment_labels = *attachment_labels;
@@ -2999,6 +3003,7 @@ mod tests {
         desktop.receive(WorkerMessage {
             id: Some(5),
             reply: Reply::Connected {
+                project_picker_labels: Default::default(),
                 mention_labels: Default::default(),
                 composer_hints: Default::default(),
                 attachment_labels: Default::default(),

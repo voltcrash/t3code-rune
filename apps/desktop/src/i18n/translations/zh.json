@@ -526,5 +526,7 @@
   "fd551a92f829316d": "无限期",
   "175fd48b1f788f46": "允许用量访问以显示此代理的限额。",
   "161135f0aea4d1ca": "{source}：没有 Codex、Claude 或 Grok 账户。已跳过：{providers}。",
-  "69150fe436b3a0c2": "{count, plural, other {已跳过 {count} 条格式错误或不一致的用量记录；用量可能不完整。}}"
+  "69150fe436b3a0c2": "{count, plural, other {已跳过 {count} 条格式错误或不一致的用量记录；用量可能不完整。}}",
+  "d26ebc2f33cf5d30": "当前",
+  "32fc9124998ebc18": "本地"
 }
