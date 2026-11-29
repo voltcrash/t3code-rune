@@ -163,15 +163,24 @@ impl Desktop {
             Some(Page::PullRequests) => self.open_index_page(Page::PullRequests),
             Some(page @ Page::Issue(_)) => self.open_index_page(page),
             Some(Page::Thread(id)) => self.open_thread(&id),
-            Some(Page::NewThread(project)) => {
-                self.close_sidebar_drawer();
-                self.leave_visible_thread();
-                self.close_conversation_inspectors();
-                self.workspace.show_projects = false;
-                self.new_threads.reopen(project);
-            }
+            Some(Page::NewThread(project)) => self.open_sidebar_draft(&project),
             None => {}
         }
+    }
+    pub(super) fn open_sidebar_draft(&mut self, project: &str) {
+        if self.pending || !self.new_threads.has_draft(project) {
+            return;
+        }
+        self.close_sidebar_drawer();
+        if self.new_threads.active.as_deref() == Some(project) {
+            return;
+        }
+        self.leave_landing();
+        self.leave_visible_thread();
+        self.close_conversation_inspectors();
+        self.history.visit(Page::NewThread(project.into()));
+        self.workspace.show_projects = false;
+        self.new_threads.reopen(project);
     }
 }
 

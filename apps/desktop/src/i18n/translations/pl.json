@@ -533,5 +533,7 @@
   "0b58e43fd858408a": "Brak aktywnych wątków w {project}",
   "e3cf66218e1e3fda": "Brak aktywnych wątków w tych projektach",
   "3364346f40934e88": "Pokaż wszystkie projekty",
+  "ffedb03b620f97a9": "Niewysłany szkic",
+  "20283eb1dd6119f9": "{count, plural, one {{count} załącznik} few {{count} załączniki} many {{count} załączników} other {{count} załączników}}",
   "32fc9124998ebc18": "Lokalne"
 }

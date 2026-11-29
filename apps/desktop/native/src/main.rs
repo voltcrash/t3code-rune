@@ -248,6 +248,7 @@ enum Reply {
         #[serde(default)]
         project_picker_labels: workspace::palette::ProjectPickerLabels,
         scoped_empty_labels: Option<Box<workspace::ScopedEmptyLabels>>,
+        sidebar_draft_labels: Option<Box<workspace::sidebar_drafts::Labels>>,
         #[serde(default)]
         mention_labels: Box<mentions::Labels>,
         composer_hints: Box<composer::Hints>,
@@ -1708,6 +1709,7 @@ impl Desktop {
                 label,
                 project_picker_labels,
                 scoped_empty_labels,
+                sidebar_draft_labels,
                 mention_labels,
                 composer_hints,
                 attachment_labels,
@@ -1749,6 +1751,7 @@ impl Desktop {
                 self.workspace.details.settings = details;
                 self.workspace.project_picker_labels = project_picker_labels;
                 self.workspace.scoped_empty_labels = scoped_empty_labels;
+                self.workspace.sidebar_draft_labels = sidebar_draft_labels;
                 self.mentions.labels = *mention_labels;
                 self.composer_hints = *composer_hints;
                 self.workspace.attachment_labels = *attachment_labels;
@@ -3008,6 +3011,7 @@ mod tests {
             reply: Reply::Connected {
                 project_picker_labels: Default::default(),
                 scoped_empty_labels: None,
+                sidebar_draft_labels: None,
                 mention_labels: Default::default(),
                 composer_hints: Default::default(),
                 attachment_labels: Default::default(),

@@ -18,6 +18,7 @@ import {
   CommandId,
   DEFAULT_CLIENT_SETTINGS,
   ORCHESTRATION_V2_WS_METHODS,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   WS_METHODS,
   ThreadId,
 } from "@t3tools/contracts";
@@ -1472,6 +1473,16 @@ async function handleWorkspaceRequest(request, reply) {
           inactive_one: m(msg("No active threads in {project}", { project: "{project}" })),
           inactive_multiple: m(msg("No active threads in these projects")),
           show_all: m(msg("Show all projects")),
+        },
+        sidebar_draft_labels: {
+          unsent: m(msg("Unsent draft")),
+          attachments: Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }, (_, index) =>
+            m(
+              msg("{count, plural, one {{count} attachment} other {{count} attachments}}", {
+                count: index + 1,
+              }),
+            ),
+          ),
         },
         composer_hints: {
           message: m(msg("Ask anything. @ files, $ skills, / commands")),

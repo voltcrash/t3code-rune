@@ -23,6 +23,8 @@ mod panel_maximize;
 pub(crate) mod panel_width;
 #[path = "plan.rs"]
 mod plan;
+#[path = "sidebar_drafts.rs"]
+pub(crate) mod sidebar_drafts;
 #[path = "sidebar_header.rs"]
 mod sidebar_header;
 pub(super) use sidebar_header::ScopedEmptyLabels;
@@ -314,6 +316,7 @@ pub(super) struct Workspace {
     pub(crate) details: thread_details::Details,
     pub(crate) project_picker_labels: palette::ProjectPickerLabels,
     pub(super) scoped_empty_labels: Option<Box<ScopedEmptyLabels>>,
+    pub(super) sidebar_draft_labels: Option<Box<sidebar_drafts::Labels>>,
     actions: thread_actions::Actions,
     pub(crate) browser: crate::browser::Browser,
     pub(crate) issues: crate::issues::Issues,
@@ -396,6 +399,7 @@ impl Workspace {
             sequence: 0,
             project_picker_labels: Default::default(),
             scoped_empty_labels: None,
+            sidebar_draft_labels: None,
             drawer: Default::default(),
             sidebar_relocated: Default::default(),
             environment_id: None,
@@ -863,7 +867,7 @@ impl Desktop {
             self.cancel_settle_navigation();
         }
         self.history.visit(Page::Thread(id.into()));
-        self.new_threads.active = None;
+        self.new_threads.leave();
         self.workspace.show_projects = false;
         if self
             .workspace
@@ -977,7 +981,7 @@ impl Desktop {
         self.leave_visible_thread();
         self.close_conversation_inspectors();
         self.history.visit(page);
-        self.new_threads.active = None;
+        self.new_threads.leave();
         self.workspace.show_projects = true;
     }
 
@@ -1520,6 +1524,11 @@ fn sidebar(
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .children(
+            query_empty
+                .then(|| sidebar_drafts::rows(s, theme, dark))
+                .flatten(),
+        )
         .child(
             if query_empty && s.workspace.projects.is_empty() && !s.pending {
                 let mut empty = col().w_full().pt(12.0).gap(6.0).center().child(label(
@@ -1537,7 +1546,7 @@ fn sidebar(
                 empty
             } else if let Some(empty) = sidebar_header::empty_scope(s, theme) {
                 empty
-            } else if count == 0 && !shelved {
+            } else if count == 0 && !shelved && !(query_empty && sidebar_drafts::has_content(s)) {
                 label(
                     if query_empty {
                         "No threads"

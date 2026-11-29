@@ -4,6 +4,7 @@ use rune::{El, TextEdit, TextStyle, col, row, spacer, text, text_input, tok};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::time::Instant;
 use uuid::Uuid;
 
 use crate::permissions;
@@ -28,6 +29,8 @@ pub(super) struct NewThreads {
 }
 
 struct LaunchDraft {
+    created: Instant,
+    sidebar_preview: Option<SidebarPreview>,
     prompt: TextEdit,
     files: Vec<Attachment>,
     base: TextEdit,
@@ -41,6 +44,11 @@ struct LaunchDraft {
     picker: ComboboxState,
     operation: String,
     uncertain: bool,
+}
+
+pub(super) enum SidebarPreview {
+    Text(String),
+    Attachments(usize),
 }
 
 impl NewThreads {
@@ -76,9 +84,31 @@ impl NewThreads {
             .filter(|(_, draft)| draft.has_content())
             .map(|(project, _)| project.as_str())
     }
-    pub(super) fn reopen(&mut self, project: String) {
-        self.active = Some(project);
+    pub(super) fn sidebar_previews(
+        &self,
+    ) -> impl Iterator<Item = (&str, Instant, &SidebarPreview)> {
+        self.drafts.iter().filter_map(|(id, draft)| {
+            Some((id.as_str(), draft.created, draft.sidebar_preview.as_ref()?))
+        })
+    }
+
+    pub(super) fn leave(&mut self) {
+        if let Some(id) = self.active.take()
+            && let Some(draft) = self.drafts.get_mut(&id)
+        {
+            // The sidebar keeps the preview a draft had on entry until the user leaves it again.
+            draft.sidebar_preview = draft.preview();
+        }
+    }
+    fn activate(&mut self, project: &str) {
+        if self.active.as_deref() != Some(project) {
+            self.leave();
+            self.active = Some(project.to_owned());
+        }
         self.project_picker = ComboboxState::default();
+    }
+    pub(super) fn reopen(&mut self, project: &str) {
+        self.activate(project);
         self.current().picker = ComboboxState::default();
     }
     pub fn configure(
@@ -89,26 +119,24 @@ impl NewThreads {
         worktree: bool,
         base: &str,
     ) {
-        let draft = self
-            .drafts
-            .entry(project.clone())
-            .or_insert_with(|| LaunchDraft {
-                prompt: TextEdit::new(""),
-                files: vec![],
-                base: TextEdit::new(base),
-                checkout_branch: base.to_owned(),
-                worktree,
-                model: None,
-                picked: None,
-                choices: Vec::new(),
-                permissions: Default::default(),
-                runtime_override: None,
-                picker: ComboboxState::default(),
-                operation: Uuid::new_v4().to_string(),
-                uncertain: false,
-            });
-        self.active = Some(project.clone());
-        self.project_picker = ComboboxState::default();
+        self.activate(&project);
+        let draft = self.drafts.entry(project).or_insert_with(|| LaunchDraft {
+            created: Instant::now(),
+            sidebar_preview: None,
+            prompt: TextEdit::new(""),
+            files: vec![],
+            base: TextEdit::new(base),
+            checkout_branch: base.to_owned(),
+            worktree,
+            model: None,
+            picked: None,
+            choices: Vec::new(),
+            permissions: Default::default(),
+            runtime_override: None,
+            picker: ComboboxState::default(),
+            operation: Uuid::new_v4().to_string(),
+            uncertain: false,
+        });
         if draft.uncertain {
             return;
         }
@@ -192,6 +220,17 @@ impl NewThreads {
 }
 
 impl LaunchDraft {
+    fn preview(&self) -> Option<SidebarPreview> {
+        if let Some(line) = self.prompt.text.trim().lines().next() {
+            return Some(SidebarPreview::Text(line.into()));
+        }
+        let files = self
+            .files
+            .iter()
+            .filter(|f| f.selected(&self.prompt))
+            .count();
+        (files > 0).then_some(SidebarPreview::Attachments(files))
+    }
     fn update_models(&mut self, choices: Vec<Choice>, permissions: ProviderPermissions) {
         if self.picked.is_none() {
             self.model = choices
@@ -648,6 +687,39 @@ pub(super) fn view(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidebar_previews_change_when_leaving_a_draft() {
+        let mut drafts = NewThreads::default();
+        drafts.configure("a".into(), vec![], Default::default(), false, "");
+        drafts.current().prompt = TextEdit::new("  Original title\nSecond line  ");
+        assert!(drafts.sidebar_previews().next().is_none());
+        drafts.configure("b".into(), vec![], Default::default(), false, "");
+        assert!(
+            matches!(drafts.sidebar_previews().next(), Some(("a", _, SidebarPreview::Text(s))) if s == "Original title")
+        );
+        drafts.current().files.push(Attachment::local("photo.png"));
+        drafts.reopen("a");
+        drafts.current().prompt = TextEdit::new("Edited title");
+        drafts.configure("a".into(), vec![], Default::default(), false, "");
+        assert!(
+            matches!(&drafts.current().sidebar_preview, Some(SidebarPreview::Text(s)) if s == "Original title")
+        );
+        drafts.leave();
+        assert!(
+            matches!(&drafts.drafts["a"].sidebar_preview, Some(SidebarPreview::Text(s)) if s == "Edited title")
+        );
+        assert!(matches!(
+            drafts.drafts["b"].sidebar_preview,
+            Some(SidebarPreview::Attachments(1))
+        ));
+        drafts.reopen("a");
+        drafts.current().prompt.clear();
+        drafts.leave();
+        assert!(drafts.drafts["a"].sidebar_preview.is_none());
+        drafts.forget("b");
+        assert!(drafts.sidebar_previews().next().is_none());
+    }
 
     #[test]
     fn returning_to_a_project_preserves_its_draft_and_pending_launch_identity() {
