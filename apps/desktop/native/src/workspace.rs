@@ -25,6 +25,7 @@ pub(crate) mod panel_width;
 mod plan;
 #[path = "sidebar_header.rs"]
 mod sidebar_header;
+pub(super) use sidebar_header::ScopedEmptyLabels;
 #[path = "thread_actions.rs"]
 pub(crate) mod thread_actions;
 #[path = "thread_details.rs"]
@@ -312,6 +313,7 @@ pub(super) struct Workspace {
     pub(super) refresh_after_edit: Option<u64>,
     pub(crate) details: thread_details::Details,
     pub(crate) project_picker_labels: palette::ProjectPickerLabels,
+    pub(super) scoped_empty_labels: Option<Box<ScopedEmptyLabels>>,
     actions: thread_actions::Actions,
     pub(crate) browser: crate::browser::Browser,
     pub(crate) issues: crate::issues::Issues,
@@ -393,6 +395,7 @@ impl Workspace {
         Self {
             sequence: 0,
             project_picker_labels: Default::default(),
+            scoped_empty_labels: None,
             drawer: Default::default(),
             sidebar_relocated: Default::default(),
             environment_id: None,
@@ -1531,6 +1534,8 @@ fn sidebar(
                             .key("sidebar-add-project"),
                     );
                 }
+                empty
+            } else if let Some(empty) = sidebar_header::empty_scope(s, theme) {
                 empty
             } else if count == 0 && !shelved {
                 label(

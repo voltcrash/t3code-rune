@@ -1,7 +1,16 @@
-use super::{Desktop, NEW_THREAD_ICON, Project, Workspace, add_project};
-use rune::{El, Icon, Key, KeyEvent, TextStyle, Tx, el, icon, row, text_input, tok};
+use super::{Desktop, NEW_THREAD_ICON, Project, Workspace, add_project, label};
+use rune::{El, Icon, Key, KeyEvent, TextStyle, Tx, col, el, icon, row, text_input, tok};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState};
 use std::collections::HashSet;
+
+#[derive(serde::Deserialize)]
+pub(crate) struct ScopedEmptyLabels {
+    one: String,
+    multiple: String,
+    inactive_one: String,
+    inactive_multiple: String,
+    show_all: String,
+}
 
 #[derive(Default)]
 pub(super) struct ProjectScope {
@@ -227,6 +236,68 @@ fn scope_picker(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut Vec<
     .build(&s.contrast.kit(dark), overlays)
 }
 
+impl ScopedEmptyLabels {
+    fn caption(&self, ws: &Workspace, drafts: &crate::new_thread::NewThreads) -> Option<String> {
+        let scope = &ws.project_scope;
+        if scope.active.is_empty()
+            || !ws.filtered.is_empty()
+            || !ws.snoozed.is_empty()
+            || !ws.search.text.trim().is_empty()
+            || drafts
+                .projects_with_draft_content()
+                .any(|id| scope.includes(id))
+        {
+            return None;
+        }
+        let project = scope.single().and_then(|id| ws.project(id));
+        Some(match (project, ws.settled.is_empty()) {
+            (Some(p), true) => self.one.replace("{project}", &p.title),
+            (Some(p), false) => self.inactive_one.replace("{project}", &p.title),
+            (None, true) => self.multiple.clone(),
+            (None, false) => self.inactive_multiple.clone(),
+        })
+    }
+}
+
+pub(super) fn empty_scope(s: &Desktop, theme: &tok::Theme) -> Option<El> {
+    let ws = &s.workspace;
+    let labels = ws.scoped_empty_labels.as_ref()?;
+    let caption = labels.caption(ws, &s.new_threads)?;
+    Some(
+        col()
+            .w_full()
+            .items_center()
+            .px(8.)
+            .py(24.)
+            .gap(8.)
+            .child(
+                label(&caption, 12., 400., theme.text_secondary.alpha(0.6))
+                    .min_h(16.)
+                    .wrap()
+                    .align(rune::Align::Center),
+            )
+            .child(
+                row()
+                    .key("sidebar-show-all-projects")
+                    .role("button")
+                    .label(&labels.show_all)
+                    .focusable(true)
+                    .min_h(26.)
+                    .px(10.)
+                    .center()
+                    .radius(6.)
+                    .border(1., theme.separator)
+                    .border_layout()
+                    .hover(theme.hover)
+                    .child(label(&labels.show_all, 11., 500., theme.text_secondary))
+                    .on_press_tx(|s: &mut Desktop, tx| {
+                        s.workspace.choose_scope("", false);
+                        tx.scroll_to("thread-list", 0., 0.);
+                    }),
+            ),
+    )
+}
+
 pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut Vec<El>) -> El {
     let ws = &s.workspace;
     let edit = text_input(&ws.search, TextStyle::new(14., 400.))
@@ -344,6 +415,61 @@ mod tests {
         let request: serde_json::Value = serde_json::from_reader(reader).unwrap();
         assert_eq!(request["type"], "preparethread");
         assert_eq!(request["project"], "second");
+    }
+
+    #[test]
+    fn scoped_empty_caption_follows_the_visible_projects_and_drafts() {
+        let labels = ScopedEmptyLabels {
+            one: "empty {project}".into(),
+            multiple: "empty projects".into(),
+            inactive_one: "inactive {project}".into(),
+            inactive_multiple: "inactive projects".into(),
+            show_all: "show all".into(),
+        };
+        let projects = ["p", "q"].map(|id| {
+            serde_json::from_value(json!({
+                "id": id, "title": id, "path": id, "scratch": false, "archived": false
+            }))
+            .unwrap()
+        });
+        let mut ws = Workspace::new();
+        let mut drafts = crate::new_thread::NewThreads::default();
+        ws.replace(projects.into(), vec![]);
+        assert_eq!(labels.caption(&ws, &drafts), None);
+        ws.choose_scope("p", false);
+        assert_eq!(labels.caption(&ws, &drafts).as_deref(), Some("empty p"));
+        ws.choose_scope("q", true);
+        assert_eq!(
+            labels.caption(&ws, &drafts).as_deref(),
+            Some("empty projects")
+        );
+        let thread = serde_json::from_value(json!({
+            "id": "t", "project": "p", "title": "Thread", "model": "test", "status": "idle",
+            "settled": true
+        }))
+        .unwrap();
+        ws.insert_launched(thread);
+        assert_eq!(
+            labels.caption(&ws, &drafts).as_deref(),
+            Some("inactive projects")
+        );
+        ws.choose_scope("p", false);
+        assert_eq!(labels.caption(&ws, &drafts).as_deref(), Some("inactive p"));
+        ws.threads[0].snoozed_until = Some(i64::MAX);
+        ws.filter();
+        assert_eq!(labels.caption(&ws, &drafts), None);
+        ws.choose_scope("q", false);
+        ws.search = rune::TextEdit::new("missing");
+        ws.query_changed();
+        assert_eq!(labels.caption(&ws, &drafts), None);
+        ws.clear_search();
+        drafts.configure("p".into(), vec![], Default::default(), false, "");
+        *drafts.editable_files().unwrap().1 = rune::TextEdit::new("draft");
+        assert_eq!(labels.caption(&ws, &drafts).as_deref(), Some("empty q"));
+        ws.choose_scope("p", true);
+        ws.threads[0].snoozed_until = None;
+        ws.filter();
+        assert_eq!(labels.caption(&ws, &drafts), None);
     }
 
     #[test]

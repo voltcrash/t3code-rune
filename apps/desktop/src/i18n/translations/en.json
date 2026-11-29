@@ -528,5 +528,10 @@
   "161135f0aea4d1ca": "{source}: No Codex, Claude, or Grok accounts. Skipped {providers}.",
   "69150fe436b3a0c2": "{count, plural, one {{count} malformed or inconsistent usage record was skipped; usage may be incomplete.} other {{count} malformed or inconsistent usage records were skipped; usage may be incomplete.}}",
   "d26ebc2f33cf5d30": "Current",
+  "981053bcf95b3d3f": "No threads in {project} yet",
+  "e3ed00af71363d39": "No threads in these projects yet",
+  "0b58e43fd858408a": "No active threads in {project}",
+  "e3cf66218e1e3fda": "No active threads in these projects",
+  "3364346f40934e88": "Show all projects",
   "32fc9124998ebc18": "Local"
 }
