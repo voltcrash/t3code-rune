@@ -521,5 +521,7 @@
   "262cd2c6c05667db": "Utilisez {max} caractères au maximum.",
   "3a85d6e4f8a78c72": "Une vue portant ce nom existe déjà.",
   "9a8fd03416860d24": "PR qui demandent ma revue",
-  "01e7836447bcad93": "Tickets qui me sont assignés"
+  "01e7836447bcad93": "Tickets qui me sont assignés",
+  "b58980afcbe01f90": "En conflit avec {baseBranch}",
+  "8167007da7108ffe": "A des conflits"
 }

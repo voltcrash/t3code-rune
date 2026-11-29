@@ -14,6 +14,11 @@ pub(crate) const ICON: Icon = Icon {
     view: 24.,
     body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="3"/><path d="M5 9v12"/><circle cx="19" cy="18" r="3"/><path d="m15 9-3-3 3-3"/><path d="M12 6h5a2 2 0 0 1 2 2v7"/></g>"#,
 };
+const CONFLICT: Icon = Icon {
+    name: "triangle-alert",
+    view: 24.,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4m0 4h.01"/></g>"#,
+};
 const DRAFT: Icon = Icon {
     name: "git-pull-request-draft",
     view: 24.,
@@ -176,6 +181,7 @@ struct Row {
     number: u64,
     title: String,
     state: State,
+    conflict: Option<String>,
     author: String,
     repository: String,
     updated_at: i64,
@@ -665,11 +671,24 @@ fn pull_request_row(s: &Desktop, entry: &Row, theme: &tok::Theme, dark: bool) ->
             &age(entry.updated_at, &labels.ago, &labels.just_now),
             theme.text_secondary,
         ));
+    let mut mark = el().size(16., 16.).child(icon(glyph, 16.).color(ink));
+    let mut caption = format!("#{} {}", entry.number, entry.title);
+    if let Some(conflict) = &entry.conflict {
+        caption.push_str(&format!(", {conflict}"));
+        mark = mark.child(
+            el().absolute(8., 8.)
+                .size(12., 12.)
+                .radius(4.)
+                .fill(theme.bg)
+                .help(conflict)
+                .child(icon(&CONFLICT, 12.).color(crate::confirm_dialog::destructive(theme))),
+        );
+    }
     let url = entry.url.clone();
     row()
         .key(entry.url.as_str())
         .role("button")
-        .label(&format!("#{} {}", entry.number, entry.title))
+        .label(caption)
         .w_full()
         .h(56.)
         .px(12.)
@@ -681,7 +700,7 @@ fn pull_request_row(s: &Desktop, entry: &Row, theme: &tok::Theme, dark: bool) ->
         .on_press(move |s: &mut Desktop| {
             s.write_request(None, Request::OpenUrl { url: &url });
         })
-        .child(icon(glyph, 16.).color(ink))
+        .child(mark)
         .child(col().grow(1.).min_w(0.).gap(2.).child(first).child(second))
 }
 
