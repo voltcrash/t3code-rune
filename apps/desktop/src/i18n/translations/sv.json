@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Kasta utkast",
   "efbb7a3db4ec98a2": "Kastad,",
   "38fb2b94e5b0d575": "Kastade {count},",
-  "992fa6e20cf2d8dc": "{shortcut} för att ångra"
+  "992fa6e20cf2d8dc": "{shortcut} för att ångra",
+  "cc84bfe0ee5d0174": "Projekt",
+  "1c8fc3c4a42949ab": "Projekt: {projects}",
+  "d2ccdb8cd3297212": "Lägg till projekt",
+  "e54720cac68f2adb": "Alla projekt",
+  "a46a6467883575a4": "Sök projekt...",
+  "77ce79d865716719": "Inga matchande projekt."
 }

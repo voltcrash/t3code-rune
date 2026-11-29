@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Abandonner le brouillon",
   "efbb7a3db4ec98a2": "Abandonné,",
   "38fb2b94e5b0d575": "{count} abandonnés,",
-  "992fa6e20cf2d8dc": "{shortcut} pour annuler"
+  "992fa6e20cf2d8dc": "{shortcut} pour annuler",
+  "cc84bfe0ee5d0174": "Projets",
+  "1c8fc3c4a42949ab": "Projets : {projects}",
+  "d2ccdb8cd3297212": "Ajouter un projet",
+  "e54720cac68f2adb": "Tous les projets",
+  "a46a6467883575a4": "Rechercher des projets...",
+  "77ce79d865716719": "Aucun projet correspondant."
 }

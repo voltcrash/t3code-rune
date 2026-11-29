@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Odrzuć szkic",
   "efbb7a3db4ec98a2": "Odrzucone,",
   "38fb2b94e5b0d575": "Odrzucone {count},",
-  "992fa6e20cf2d8dc": "{shortcut}, aby cofnąć"
+  "992fa6e20cf2d8dc": "{shortcut}, aby cofnąć",
+  "cc84bfe0ee5d0174": "Projekty",
+  "1c8fc3c4a42949ab": "Projekty: {projects}",
+  "d2ccdb8cd3297212": "Dodaj projekt",
+  "e54720cac68f2adb": "Wszystkie projekty",
+  "a46a6467883575a4": "Szukaj projektów...",
+  "77ce79d865716719": "Brak pasujących projektów."
 }

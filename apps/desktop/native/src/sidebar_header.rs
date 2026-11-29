@@ -12,6 +12,31 @@ pub(crate) struct ScopedEmptyLabels {
     show_all: String,
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct ScopeLabels {
+    projects: String,
+    named: String,
+    add: String,
+    all: String,
+    search: String,
+    empty: String,
+    selected: String,
+}
+
+impl Default for ScopeLabels {
+    fn default() -> Self {
+        Self {
+            projects: "Projects".into(),
+            named: "Projects: {projects}".into(),
+            add: "Add project".into(),
+            all: "All projects".into(),
+            search: "Search projects...".into(),
+            empty: "No matching projects.".into(),
+            selected: "Selected".into(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ProjectScope {
     chosen: Vec<String>,
@@ -154,23 +179,13 @@ fn search_key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-const FILTER: Icon = Icon {
-    name: "project-filter",
-    view: 24.,
-    body: r#"<path d="M3 6h18M6 12h12M9 18h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
-};
-const FOLDER_PLUS: Icon = Icon {
-    name: "folder-plus",
-    view: 24.,
-    body: r#"<path d="M12 10v6m-3-3h6m5 7a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
 const CLEAR: Icon = Icon {
     name: "clear-search",
     view: 24.,
     body: r#"<path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
 };
 
-fn button(name: &str, glyph: &'static Icon, theme: &tok::Theme) -> El {
+fn button(name: &str, theme: &tok::Theme) -> El {
     el().role("button")
         .label(name)
         .help(name)
@@ -179,39 +194,75 @@ fn button(name: &str, glyph: &'static Icon, theme: &tok::Theme) -> El {
         .center()
         .radius(5.)
         .hover(theme.separator)
-        .child(icon(glyph, 16.).color(theme.text_secondary))
+}
+
+fn scope_options(s: &Desktop, query: &str) -> Vec<ComboboxOption> {
+    let labels = &s.workspace.project_picker_labels.scope;
+    let mut options = Vec::new();
+    if query.trim().is_empty() {
+        if s.can_operate {
+            let mut add = ComboboxOption::new("add-project", &labels.add);
+            add.disabled = s.pending;
+            options.push(add);
+        }
+        options.push(ComboboxOption::new("", &labels.all));
+    }
+    let active = &s.workspace.project_scope.active;
+    for p in s.workspace.projects.iter().filter(|p| !p.archived) {
+        let mut option = ComboboxOption::new(format!("project:{}", p.id), &p.title);
+        if active.len() > 1 && active.contains(&p.id) {
+            option.detail = labels.selected.clone();
+        }
+        options.push(option);
+    }
+    options
 }
 
 fn scope_picker(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut Vec<El>) -> El {
     let ws = &s.workspace;
     let scope = &ws.project_scope;
-    let mut options = Vec::new();
-    if scope.picker.is_open() {
-        options.push(ComboboxOption::new("", "All projects"));
-        for p in ws.projects.iter().filter(|p| !p.archived) {
-            let mut option = ComboboxOption::new(&p.id, &p.title);
-            if scope.active.len() > 1 && scope.active.contains(&p.id) {
-                option.detail = "Selected".into();
-            }
-            options.push(option);
-        }
-    }
-    let names = scope
+    let labels = &ws.project_picker_labels.scope;
+    let options = if scope.picker.is_open() {
+        scope_options(s, &scope.picker.search().text)
+    } else {
+        Vec::new()
+    };
+    let projects = scope
         .chosen
         .iter()
         .filter(|id| scope.active.contains(*id))
         .filter_map(|id| ws.project(id))
-        .map(|p| p.title.as_str())
         .collect::<Vec<_>>();
-    let label = if names.is_empty() {
-        "Filter threads by project".to_owned()
+    let caption = if projects.is_empty() {
+        labels.projects.clone()
     } else {
-        format!("Filter threads by project: {}", names.join(", "))
+        let names = projects
+            .iter()
+            .map(|p| p.title.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        labels.named.replace("{projects}", &names)
     };
-    let mut trigger = button(&label, &FILTER, theme);
-    if !scope.active.is_empty() {
-        trigger = trigger.fill(theme.separator);
-    }
+    let folder = || icon(&rune_kit::glyphs::FOLDER, 16.).color(theme.text_secondary);
+    let badge = |p: &Project| p.badge(ws.feed, dark).unwrap_or_else(folder);
+    let graphic = match projects.as_slice() {
+        [] => folder(),
+        [project] => badge(project),
+        [first, second, ..] => {
+            let background = super::sidebar_fill(dark);
+            el().size(24., 14.)
+                .child(badge(first).absolute(-1., -1.).scale(0.875))
+                .child(
+                    el().absolute(10., 0.)
+                        .size(14., 14.)
+                        .radius(3.5)
+                        .outline(2., 0., background)
+                        .fill(background)
+                        .child(badge(second).absolute(-1., -1.).scale(0.875)),
+                )
+        }
+    };
+    let current = scope.single().map(|id| format!("project:{id}"));
     let open = scope.picker.is_open().then(|| scope.picker.clone());
     Combobox::new(
         "project-scope",
@@ -219,16 +270,34 @@ fn scope_picker(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut Vec<
         &options,
         |s: &mut Desktop| &mut s.workspace.project_scope.picker,
     )
-    .label(&label)
-    .search_placeholder("Search projects")
-    .width(272.)
+    .label(&caption)
+    .search_placeholder(&labels.search)
+    .empty_message(&labels.empty)
+    .width(288.)
     .current(if scope.active.is_empty() {
         Some("")
     } else {
-        scope.single()
+        current.as_deref()
     })
-    .trigger(trigger)
+    .trigger(button(&caption, theme).child(graphic))
     .on_choose(move |s, id, tx| {
+        if id == "add-project" {
+            if tx.by_keys()
+                && open
+                    .as_ref()
+                    .is_some_and(|picker| picker.active().is_none())
+            {
+                return;
+            }
+            if s.can_operate && !s.pending {
+                if !s.local {
+                    s.show_projects();
+                }
+                add_project(s, tx);
+            }
+            return;
+        }
+        let id = id.strip_prefix("project:").unwrap_or("");
         let ws = &mut s.workspace;
         let multi = tx.mods().shift && !id.is_empty();
         ws.choose_scope(id, multi);
@@ -326,14 +395,15 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
         .h(32.)
         .center_y()
         .gap(8.)
-        .px(6.)
-        .radius(5.)
+        .px(8.)
+        .radius(6.)
         .hover(theme.separator)
         .child(icon(&rune_kit::glyphs::SEARCH, 16.).color(theme.text_secondary))
         .child(edit);
     if !ws.search.text.is_empty() {
         search = search.child(
-            button("Clear thread search", &CLEAR, theme)
+            button("Clear thread search", theme)
+                .child(icon(&CLEAR, 12.).color(theme.text_secondary))
                 .size(16., 20.)
                 .on_press_tx(|s: &mut Desktop, tx| {
                     s.workspace.clear_search();
@@ -342,26 +412,19 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
                 }),
         );
     }
-    let mut bar = row().w_full().h(48.).center_y().pl(2.).child(search);
+    let mut bar = row()
+        .w_full()
+        .h(48.)
+        .center_y()
+        .child(search)
+        .child(el().w(4.));
     if !ws.projects.is_empty() {
         bar = bar.child(scope_picker(s, theme, dark, overlays));
-        if s.can_operate {
-            bar = bar.child(
-                button("Add project", &FOLDER_PLUS, theme)
-                    .key("sidebar-add-project")
-                    .disabled(s.pending)
-                    .on_press_tx(|s: &mut Desktop, tx| {
-                        if !s.pending && !s.local {
-                            s.show_projects();
-                        }
-                        add_project(s, tx);
-                    }),
-            );
-        }
     }
     if s.can_operate {
         bar = bar.child(
-            button("New thread", &NEW_THREAD_ICON, theme)
+            button("New thread", theme)
+                .child(icon(&NEW_THREAD_ICON, 16.).color(theme.text_secondary))
                 .key("new-thread")
                 .disabled(s.pending)
                 .on_drag(|s: &mut Desktop, drag, tx| {
@@ -390,6 +453,25 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn project_scope_search_excludes_menu_actions() {
+        let mut app = Desktop::new();
+        app.can_operate = true;
+        let project = serde_json::from_value(json!({
+            "id": "add-project", "title": "Web", "path": "/web", "scratch": false, "archived": false
+        }))
+        .unwrap();
+        app.workspace.replace(vec![project], vec![]);
+        let ids = |query| {
+            scope_options(&app, query)
+                .into_iter()
+                .map(|o| o.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(" "), ["add-project", "", "project:add-project"]);
+        assert_eq!(ids("proj"), ["project:add-project"]);
+    }
 
     #[test]
     fn new_thread_button_starts_in_the_filtered_project() {

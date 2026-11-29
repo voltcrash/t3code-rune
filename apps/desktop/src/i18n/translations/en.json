@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Discard draft",
   "efbb7a3db4ec98a2": "Discarded,",
   "38fb2b94e5b0d575": "Discarded {count},",
-  "992fa6e20cf2d8dc": "{shortcut} to undo"
+  "992fa6e20cf2d8dc": "{shortcut} to undo",
+  "cc84bfe0ee5d0174": "Projects",
+  "1c8fc3c4a42949ab": "Projects: {projects}",
+  "d2ccdb8cd3297212": "Add project",
+  "e54720cac68f2adb": "All projects",
+  "a46a6467883575a4": "Search projects...",
+  "77ce79d865716719": "No matching projects."
 }

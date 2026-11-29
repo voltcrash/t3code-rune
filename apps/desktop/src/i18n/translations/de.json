@@ -539,5 +539,11 @@
   "3f0d3c192663b1fe": "Entwurf verwerfen",
   "efbb7a3db4ec98a2": "Verworfen,",
   "38fb2b94e5b0d575": "{count} verworfen,",
-  "992fa6e20cf2d8dc": "{shortcut} zum Rückgängigmachen"
+  "992fa6e20cf2d8dc": "{shortcut} zum Rückgängigmachen",
+  "cc84bfe0ee5d0174": "Projekte",
+  "1c8fc3c4a42949ab": "Projekte: {projects}",
+  "d2ccdb8cd3297212": "Projekt hinzufügen",
+  "e54720cac68f2adb": "Alle Projekte",
+  "a46a6467883575a4": "Projekte durchsuchen...",
+  "77ce79d865716719": "Keine passenden Projekte."
 }

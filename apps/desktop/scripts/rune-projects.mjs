@@ -1464,6 +1464,15 @@ async function handleWorkspaceRequest(request, reply) {
         type: "connected",
         label: session.label,
         project_picker_labels: {
+          scope: {
+            projects: m(msg("Projects")),
+            named: m(msg("Projects: {projects}", { projects: "{projects}" })),
+            add: m(msg("Add project")),
+            all: m(msg("All projects")),
+            search: m(msg("Search projects...")),
+            empty: m(msg("No matching projects.")),
+            selected: m(msg("Selected")),
+          },
           current: m(msg("Current", { $context: "this project is the current one" })),
           location: host ? m(msg("Local", { $context: "machine location" })) : session.label,
         },

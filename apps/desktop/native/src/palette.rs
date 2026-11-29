@@ -11,6 +11,8 @@ use std::borrow::Cow;
 pub(crate) struct ProjectPickerLabels {
     current: String,
     location: String,
+    #[serde(default)]
+    pub(super) scope: super::sidebar_header::ScopeLabels,
 }
 
 #[derive(Clone, Copy)]
