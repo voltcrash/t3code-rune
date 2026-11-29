@@ -463,7 +463,7 @@ mod tests {
         ws.query_changed();
         assert_eq!(labels.caption(&ws, &drafts), None);
         ws.clear_search();
-        drafts.configure("p".into(), vec![], Default::default(), false, "");
+        drafts.configure("p".into(), vec![], Default::default(), false, "", None);
         *drafts.editable_files().unwrap().1 = rune::TextEdit::new("draft");
         assert_eq!(labels.caption(&ws, &drafts).as_deref(), Some("empty q"));
         ws.choose_scope("p", true);

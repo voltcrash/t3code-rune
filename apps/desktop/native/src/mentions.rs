@@ -81,6 +81,7 @@ enum Kind {
 #[derive(PartialEq)]
 struct Trigger {
     owner: Target,
+    lookup_id: String,
     watch: u64,
     root: String,
     instance: Option<String>,
@@ -337,7 +338,7 @@ impl Target {
     pub(super) fn field_key(&self) -> &'static str {
         match self {
             Self::Thread(_) => "message-input",
-            Self::Project(_) => "new-thread-prompt",
+            Self::Draft(_) => "new-thread-prompt",
         }
     }
 }
@@ -348,22 +349,25 @@ impl Desktop {
             return None;
         }
         let watch = self.workspace.feed?;
-        let (id, draft, root, edit) = match focus? {
+        let (id, draft, lookup_id, root, edit) = match focus? {
             "message-input" => {
                 let id = &self.workspace.visible_thread()?.id;
                 (
                     id.as_str(),
                     false,
+                    id.as_str(),
                     self.thread_workspace_root()?,
                     &self.workspace.drafts.get(id)?.editor,
                 )
             }
             "new-thread-prompt" => {
                 let id = self.new_threads.active.as_deref()?;
+                let project = self.new_threads.active_project()?;
                 (
                     id,
                     true,
-                    self.workspace.project_root(id)?,
+                    project,
+                    self.workspace.project_root(project)?,
                     self.new_threads.prompt(id)?,
                 )
             }
@@ -387,7 +391,7 @@ impl Desktop {
             return None;
         }
         let target = if draft {
-            Target::Project(id.into())
+            Target::Draft(id.into())
         } else {
             Target::Thread(id.into())
         };
@@ -396,6 +400,7 @@ impl Desktop {
         }
         Some(Trigger {
             owner: target,
+            lookup_id: lookup_id.into(),
             watch,
             root: root.into(),
             instance,
@@ -480,17 +485,13 @@ impl Desktop {
     }
 
     fn send_mention_search(&mut self, t: &Trigger, operation: u64, cancel: bool) {
-        let (draft, target) = match &t.owner {
-            Target::Project(id) => (true, id),
-            Target::Thread(id) => (false, id),
-        };
         self.write_request(
             None,
             Request::ComposerFiles {
                 watch: t.watch,
                 operation,
-                draft,
-                target,
+                draft: matches!(t.owner, Target::Draft(_)),
+                target: &t.lookup_id,
                 root: &t.root,
                 instance: t.instance.as_deref(),
                 slash: t.kind == Kind::Command,
@@ -659,7 +660,7 @@ mod tests {
         app.workspace.replace(serde_json::from_value(serde_json::json!([{
             "id": "p", "title": "Project", "path": "/project", "archived": false, "scratch": false
         }])).unwrap(), vec![]);
-        app.new_threads.configure(
+        let draft_id = app.new_threads.configure(
             "p".into(),
             serde_json::from_value(serde_json::json!([{
                 "id": "model", "name": "Model", "provider": "Replay", "runtime": "default",
@@ -669,13 +670,14 @@ mod tests {
             Default::default(),
             false,
             "",
+            None,
         );
         app.new_threads.editable_files().unwrap().1.insert("$rev");
         app.text_paste =
             serde_json::from_value(serde_json::json!({"threshold": 8, "input": 500, "file": 500}))
                 .unwrap();
         assert!(
-            Target::Project("p".into())
+            Target::Draft(draft_id.clone())
                 .paste(&mut app, &rune::ClipboardContent::new("long folded text"))
         );
         let (files, edit) = app.new_threads.editable_files().unwrap();
@@ -707,13 +709,13 @@ mod tests {
                 key: Key::Enter,
                 mods: Default::default(),
             };
-            let owner = Target::Project("p".into());
+            let owner = Target::Draft(draft_id.clone());
             assert!(s.mention_key(&owner, &enter, tx));
-            assert_eq!(s.new_threads.prompt("p").unwrap().text, "$rev");
+            assert_eq!(s.new_threads.prompt(&draft_id).unwrap().text, "$rev");
             let fresh = s.mentions.search.as_ref().unwrap().operation;
             s.mentions.receive(fresh, Some(vec![row()]));
             assert!(s.mention_key(&owner, &enter, tx));
-            assert_eq!(prompt(s.new_threads.prompt("p").unwrap()), "$review ");
+            assert_eq!(prompt(s.new_threads.prompt(&draft_id).unwrap()), "$review ");
 
             assert!(
                 !staged.exists(),
@@ -730,14 +732,14 @@ mod tests {
             s.mentions.search.as_mut().unwrap().active = 1;
             s.mentions.skills_changed(1, "replay");
             assert!(s.mention_key(&owner, &enter, tx));
-            assert_eq!(s.new_threads.prompt("p").unwrap().text, "/");
+            assert_eq!(s.new_threads.prompt(&draft_id).unwrap().text, "/");
             let fresh = s.mentions.search.as_ref().unwrap().operation;
             let search = s.mentions.search.as_ref().unwrap();
             assert_eq!(search.entries[0].path, "/model");
             assert!(search.waiting_for_selection());
             s.mentions.search.as_mut().unwrap().hover(0);
             assert!(s.mention_key(&owner, &enter, tx));
-            assert_eq!(s.new_threads.prompt("p").unwrap().text, "/");
+            assert_eq!(s.new_threads.prompt(&draft_id).unwrap().text, "/");
             s.mentions.receive(fresh, None);
             assert_eq!(
                 s.mentions.search.as_ref().unwrap().entries[0].path,
@@ -750,13 +752,13 @@ mod tests {
             s.mentions.search.as_mut().unwrap().hover(0);
             assert!(s.mention_key(&owner, &enter, tx));
             assert!(s.mention_key(&owner, &tab, tx));
-            assert_eq!(s.new_threads.prompt("p").unwrap().text, "/");
+            assert_eq!(s.new_threads.prompt(&draft_id).unwrap().text, "/");
             s.mentions.skills_changed(1, "replay");
             s.sync_mentions(tx);
             let fresh = s.mentions.search.as_ref().unwrap().operation;
             s.mentions.receive(fresh, Some(vec![model(), row()]));
             assert!(s.mention_key(&owner, &enter, tx));
-            assert_eq!(prompt(s.new_threads.prompt("p").unwrap()), "$review ");
+            assert_eq!(prompt(s.new_threads.prompt(&draft_id).unwrap()), "$review ");
 
             let (_, edit) = s.new_threads.editable_files().unwrap();
             *edit = TextEdit::new("/mo");
@@ -772,7 +774,7 @@ mod tests {
             let fresh = s.mentions.search.as_ref().unwrap().operation;
             s.mentions.receive(fresh, Some(vec![row(), model()]));
             assert!(s.mention_key(&owner, &tab, tx));
-            assert_eq!(s.new_threads.prompt("p").unwrap().text, "");
+            assert_eq!(s.new_threads.prompt(&draft_id).unwrap().text, "");
             s.models.close();
 
             let (_, edit) = s.new_threads.editable_files().unwrap();

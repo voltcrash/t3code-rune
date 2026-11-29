@@ -23,20 +23,20 @@ pub(super) fn rows(s: &Desktop, theme: &tok::Theme, dark: bool) -> Option<El> {
     let mut drafts = s
         .new_threads
         .sidebar_previews()
-        .filter(|(id, _, _)| ws.project_scope.includes(id))
-        .filter_map(|(id, created, preview)| {
-            let project = ws.project(id).filter(|p| !p.archived)?;
+        .filter(|(_, project, _, _)| ws.project_scope.includes(project))
+        .filter_map(|(id, project, created, preview)| {
+            let project = ws.project(project).filter(|p| !p.archived)?;
             let title = match preview {
                 SidebarPreview::Text(title) => title,
                 SidebarPreview::Attachments(count) => labels.attachments.get(count - 1)?,
             };
-            Some((created, project, title))
+            Some((created, id, project, title))
         })
         .collect::<Vec<_>>();
     if drafts.is_empty() {
         return None;
     }
-    drafts.sort_unstable_by_key(|(created, _, _)| Reverse(*created));
+    drafts.sort_unstable_by_key(|(created, _, _, _)| Reverse(*created));
     let warning = rune::oklch(0.769, 0.188, 70.08);
     let pen = if dark {
         rune::oklch(0.828, 0.189, 84.429)
@@ -44,8 +44,8 @@ pub(super) fn rows(s: &Desktop, theme: &tok::Theme, dark: bool) -> Option<El> {
         rune::oklch(0.555, 0.163, 48.998)
     };
     let mut block = col().w_full().gap(1.);
-    for (_, project, title) in drafts {
-        let id = project.id.clone();
+    for (_, id, project, title) in drafts {
+        let id = id.to_owned();
         let active = s.new_threads.active.as_ref() == Some(&id);
         let heading = row()
             .w_full()

@@ -75,8 +75,9 @@ impl Desktop {
         }
         let (draft, id) = self.details_target()?;
         let target = if draft {
+            let id = self.new_threads.active.as_deref()?;
             self.new_threads.prompt(id)?;
-            Target::Project(id.to_owned())
+            Target::Draft(id.to_owned())
         } else {
             Target::Thread(id.to_owned())
         };
@@ -157,7 +158,7 @@ impl Desktop {
         }
         let operation = self.next_request_id();
         let edit = match &target {
-            Target::Project(id) => self.new_threads.prompt(id),
+            Target::Draft(id) => self.new_threads.prompt(id),
             Target::Thread(id) => self.workspace.drafts.get(id).map(|draft| &draft.editor),
         };
         let Some(edit) = edit else {
@@ -273,7 +274,7 @@ impl Desktop {
             if take.submit && inserted {
                 match take.target {
                     Target::Thread(_) => self.send_message(),
-                    Target::Project(_) => self.launch(),
+                    Target::Draft(_) => self.launch(),
                 }
             }
         } else {

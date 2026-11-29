@@ -648,7 +648,7 @@ impl Desktop {
     }
 
     pub(crate) fn filter_palette(&mut self, keep_selection: bool) {
-        let active = self.new_threads.active.as_deref().or_else(|| {
+        let active = self.new_threads.active_project().or_else(|| {
             let pane = self.workspace.conversation.as_ref()?;
             self.workspace
                 .by_thread
@@ -946,8 +946,7 @@ pub(super) fn overlay(
                     }
                     let current = s
                         .new_threads
-                        .active
-                        .as_deref()
+                        .active_project()
                         .or_else(|| s.workspace.visible_thread().map(|t| t.project.as_str()));
                     let labels = &s.workspace.project_picker_labels;
                     let metadata = [

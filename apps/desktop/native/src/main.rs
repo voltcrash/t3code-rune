@@ -474,12 +474,10 @@ enum Reply {
         worktree: bool,
     },
     ThreadLaunched {
-        project: String,
         thread: Option<Thread>,
         error: Option<String>,
     },
     LaunchFailed {
-        project: String,
         uncertain: bool,
         message: String,
     },
@@ -786,6 +784,8 @@ enum Request<'a> {
     },
     PrepareThread {
         project: String,
+        #[serde(skip)]
+        draft: Option<String>,
     },
     LaunchThread {
         project: String,
@@ -987,6 +987,7 @@ struct Desktop {
     palette: Option<workspace::palette::Palette>,
     last_id: u64,
     request_id: u64,
+    request_draft: Option<String>,
     mentions: mentions::Picker,
     composer_hints: composer::Hints,
     clipboard_paste: Option<attachments::PendingPaste>,
@@ -1058,6 +1059,7 @@ impl Desktop {
             palette: None,
             last_id: 0,
             request_id: 0,
+            request_draft: None,
             mentions: Default::default(),
             composer_hints: Default::default(),
             clipboard_paste: None,
@@ -1179,6 +1181,11 @@ impl Desktop {
         self.answer_advance = None;
         self.request_id = self.next_request_id();
         let starting_local = matches!(request, Request::Local);
+        self.request_draft = match &request {
+            Request::LaunchThread { operation, .. } => Some(operation.clone()),
+            Request::PrepareThread { draft, .. } => draft.clone(),
+            _ => None,
+        };
         self.hold_clipboard_files(self.request_id, &request);
         if self.write_request(Some(self.request_id), request) {
             self.starting_local = starting_local;
@@ -1814,7 +1821,20 @@ impl Desktop {
             } => {
                 self.leave_visible_thread();
                 self.close_conversation_inspectors();
-                let page = navigation::Page::NewThread(project.clone());
+                let draft = if landing {
+                    None
+                } else {
+                    self.request_draft.take()
+                };
+                let id = self.new_threads.configure(
+                    project,
+                    choices,
+                    permissions,
+                    worktree,
+                    &base,
+                    draft.as_deref(),
+                );
+                let page = navigation::Page::NewThread(id);
                 if landing {
                     self.landing = navigation::Landing::Left;
                     self.history.replace(page);
@@ -1822,19 +1842,16 @@ impl Desktop {
                     self.history.visit(page);
                     self.workspace.upsert_project(record);
                 }
-                self.new_threads
-                    .configure(project, choices, permissions, worktree, &base);
                 self.workspace.show_projects = false;
             }
-            Reply::ThreadLaunched {
-                project,
-                thread,
-                error,
-            } => {
-                self.new_threads.forget(&project);
+            Reply::ThreadLaunched { thread, error } => {
+                let Some(draft) = self.request_draft.take() else {
+                    return;
+                };
+                self.new_threads.forget(&draft);
                 if let Some(thread) = thread {
                     let id = thread.id.clone();
-                    self.history.launched(&project, &id);
+                    self.history.launched(&draft, &id);
                     self.workspace.insert_launched(thread);
                     self.open_thread(&id);
                 } else {
@@ -1845,12 +1862,10 @@ impl Desktop {
                 }
                 self.history.retain(&self.workspace, &self.new_threads);
             }
-            Reply::LaunchFailed {
-                project,
-                uncertain,
-                message,
-            } => {
-                self.new_threads.mark_unconfirmed(&project, uncertain);
+            Reply::LaunchFailed { uncertain, message } => {
+                if let Some(draft) = self.request_draft.take() {
+                    self.new_threads.mark_unconfirmed(&draft, uncertain);
+                }
                 self.error = Some(message);
             }
             Reply::Thread { thread, window } => {

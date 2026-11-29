@@ -47,7 +47,7 @@ impl Status {
 impl Desktop {
     pub(super) fn status_target(&self) -> Option<Target<'_>> {
         let feed = self.workspace.feed?;
-        if let Some(project) = self.new_threads.active.as_deref() {
+        if let Some(project) = self.new_threads.active_project() {
             return Some((feed, project, self.new_threads.provider_instance()));
         }
         let thread = self.workspace.visible_thread()?;

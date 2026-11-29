@@ -78,12 +78,12 @@ impl Desktop {
             return;
         }
         self.models.close();
-        let mut menu = if let Some(project) = self.new_threads.active.clone() {
+        let mut menu = if let Some(draft) = self.new_threads.active.clone() {
             let Some((options, focused)) = self.new_threads.picker_options() else {
                 return;
             };
             Menu {
-                target: Target::Launch(project),
+                target: Target::Launch(draft),
                 options: options.to_vec(),
                 focused: focused.to_owned(),
                 hovered: None,
@@ -147,8 +147,8 @@ impl Desktop {
             return;
         };
         let visible = match &menu.target {
-            Target::Launch(project) => {
-                if self.new_threads.active.as_ref() != Some(project) {
+            Target::Launch(draft) => {
+                if self.new_threads.active.as_ref() != Some(draft) {
                     false
                 } else if let Some((options, _)) = self.new_threads.picker_options() {
                     if menu.options != options {
