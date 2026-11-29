@@ -2069,7 +2069,7 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
     #[cfg(target_os = "linux")]
     let (overlay_height, trailing) = (
         s.frame
-            .visible()
+            .is_windowed_x11()
             .then(|| crate::CAPTION_HEIGHT / s.zoom.factor as f32),
         inset.trailing.max(s.frame.trailing(s.zoom.factor)),
     );
