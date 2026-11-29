@@ -811,7 +811,13 @@ fn key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.choose_palette(action, &path, tx);
             }
         }
-        Key::Backspace if p.query.text.is_empty() && !matches!(p.page, Page::Root) => {
+        Key::Backspace
+            if !matches!(p.page, Page::Root)
+                && p.query.text.is_empty()
+                && !p.query.is_composing()
+                && ev.mods == rune::Mods::default()
+                && !tx.key_repeat() =>
+        {
             s.palette_page(Page::Root, tx)
         }
         Key::Escape => s.dismiss_palette(),
@@ -884,15 +890,26 @@ pub(super) fn overlay(
             tx.scroll_to("palette-scroll", 0.0, 0.0);
         })
         .on_input_key(key);
-    let mut header = row().w_full().h(header_height).px(16.0).gap(8.0).center_y();
-    if !matches!(p.page, Page::Root) {
-        header = header.child(
-            super::action_with_tx("‹", theme, true, |s, tx| s.palette_page(Page::Root, tx))
-                .label("Back"),
-        );
-    }
-    header = header
-        .child(icon(&glyphs::SEARCH, 16.0).color(theme.text_secondary))
+    let leading = if matches!(p.page, Page::Root) {
+        icon(&glyphs::SEARCH, 16.0).color(theme.text_secondary)
+    } else {
+        el().key("palette-back")
+            .role("button")
+            .label("Back")
+            .focusable(true)
+            .no_window_drag()
+            .size(16.0, 24.0)
+            .center()
+            .child(icon(&super::navigation::BACK, 16.0).color(theme.text_secondary))
+            .on_press_tx(|s: &mut Desktop, tx| s.palette_page(Page::Root, tx))
+    };
+    let header = row()
+        .w_full()
+        .h(header_height)
+        .px(16.0)
+        .gap(8.0)
+        .center_y()
+        .child(leading)
         .child(query);
     let list = col()
         .w_full()
@@ -1131,6 +1148,38 @@ pub(super) fn overlay(
 mod tests {
     use super::*;
     use crate::{LiveUpdate, Reply, WorkerMessage};
+
+    #[test]
+    fn backspace_only_leaves_a_submenu_when_it_is_not_editing_text() {
+        let mut app = Desktop::new();
+        app.palette = Some(Palette {
+            page: Page::PickProject,
+            parent_query: "thread".into(),
+            ..Palette::new()
+        });
+        let backspace = |mods| KeyEvent {
+            key: Key::Backspace,
+            mods,
+        };
+        let mut tx = Tx::default();
+        let modified = backspace(rune::Mods {
+            shift: true,
+            ..Default::default()
+        });
+        assert!(!key(&mut app, &modified, &mut tx));
+        let plain = backspace(Default::default());
+        app.palette
+            .as_mut()
+            .unwrap()
+            .query
+            .ime(&rune::Ime::Preedit("かな".into(), None, vec![]));
+        assert!(!key(&mut app, &plain, &mut tx));
+        app.palette.as_mut().unwrap().query.cancel_composition();
+        assert!(key(&mut app, &plain, &mut tx));
+        let palette = app.palette.as_ref().unwrap();
+        assert!(matches!(palette.page, Page::Root));
+        assert_eq!(palette.query.text, "thread");
+    }
 
     #[test]
     fn new_thread_with_multiple_projects_offers_a_choice_even_from_an_open_thread() {
