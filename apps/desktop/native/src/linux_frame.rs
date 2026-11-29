@@ -27,6 +27,10 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    pub(super) fn is_windowed_x11(self) -> bool {
+        self.window != 0 && !self.full_screen
+    }
+
     pub(super) fn visible(self) -> bool {
         self.custom && !self.full_screen
     }
