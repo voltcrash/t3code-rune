@@ -76,6 +76,14 @@ impl Workspace {
 }
 
 impl Desktop {
+    fn new_thread_from_sidebar(&mut self, shift: bool, tx: &mut Tx) {
+        if !shift && let Some(project) = self.workspace.project_scope.single().map(str::to_owned) {
+            self.prepare_thread(&project);
+        } else {
+            self.new_thread_in_workspace(shift, tx);
+        }
+    }
+
     pub(super) fn select_sidebar_thread(&mut self, id: &str) {
         if self.pending || !self.workspace.has_thread(id) {
             return;
@@ -295,7 +303,7 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
                         .take()
                         .filter(|(at, _)| Some(*at) == tx.input_time())
                         .map_or(tx.mods().shift, |(_, shift)| shift);
-                    s.new_thread_in_workspace(shift, tx);
+                    s.new_thread_from_sidebar(shift, tx);
                 }),
         );
     }
@@ -306,6 +314,37 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn new_thread_button_starts_in_the_filtered_project() {
+        #[cfg(unix)]
+        use std::os::fd::OwnedFd as PipeHandle;
+        #[cfg(windows)]
+        use std::os::windows::io::OwnedHandle as PipeHandle;
+
+        let mut app = Desktop::new();
+        app.environment = Some("test".into());
+        app.can_operate = true;
+        let projects = ["first", "second"].map(|id| {
+            serde_json::from_value(json!({
+                "id": id, "title": id, "path": id, "scratch": false, "archived": false
+            }))
+            .unwrap()
+        });
+        app.workspace.replace(projects.into(), vec![]);
+        app.workspace.choose_scope("second", false);
+        let (reader, writer) = std::io::pipe().unwrap();
+        app.output = Some(PipeHandle::from(writer).into());
+        app.new_thread_from_sidebar(false, &mut Tx::default());
+        assert!(
+            app.palette.is_none(),
+            "a single project scope resolves the destination"
+        );
+        drop(app.output.take());
+        let request: serde_json::Value = serde_json::from_reader(reader).unwrap();
+        assert_eq!(request["type"], "preparethread");
+        assert_eq!(request["project"], "second");
+    }
 
     #[test]
     fn project_filters_follow_archive_restore_and_do_not_redirect_search_selection() {
