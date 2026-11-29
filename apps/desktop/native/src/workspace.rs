@@ -2076,12 +2076,16 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
     let thread = s.workspace.visible_thread();
     let inset = cx.chrome_insets();
     #[cfg(target_os = "linux")]
-    let (overlay_height, trailing) = (
-        s.frame
-            .is_windowed_x11()
-            .then(|| crate::CAPTION_HEIGHT / s.zoom.factor as f32),
-        inset.trailing.max(s.frame.trailing(s.zoom.factor)),
-    );
+    let (overlay_height, trailing) = {
+        let full_screen = s
+            .frame
+            .x11_full_screen()
+            .unwrap_or_else(|| cx.is_full_screen());
+        (
+            (!full_screen).then(|| crate::CAPTION_HEIGHT / s.zoom.factor as f32),
+            inset.trailing.max(s.frame.trailing(s.zoom.factor)),
+        )
+    };
     #[cfg(not(target_os = "linux"))]
     let (overlay_height, trailing) = (
         (cfg!(target_os = "windows") && (inset.leading > 0. || inset.trailing > 0.))
@@ -2504,14 +2508,6 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
     thread_actions::delete_dialog(s, theme, &mut overlays);
     thread_actions::archive_dialog(s, theme, &mut overlays);
     thread_actions::unpin_dialog(s, theme, &mut overlays);
-    #[cfg(target_os = "linux")]
-    let palette_titlebar = if s.frame.full_screen {
-        0.
-    } else {
-        // Electron reserves its caption even when X11 supplies the window frame.
-        crate::CAPTION_HEIGHT / s.zoom.factor as f32
-    };
-    #[cfg(not(target_os = "linux"))]
     let palette_titlebar = if cfg!(target_os = "macos") {
         crate::WORKSPACE_TOPBAR_HEIGHT
     } else {
