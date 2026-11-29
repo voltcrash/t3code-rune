@@ -121,7 +121,6 @@
   "6396e258f924870c": "Não foi possível abrir o link.",
   "6b2ce50ea6a13f57": "Clique para revelar o e-mail",
   "34ce8910007bfaf1": "Clique para ocultar o e-mail",
-  "612170d804b03320": "{count, plural, one {{count} registro de uso malformado ou inconsistente foi ignorado; o uso pode estar incompleto.} other {{count} registros de uso malformados ou inconsistentes foram ignorados; o uso pode estar incompleto.}}",
   "ee448ceb6820ce2f": "{environment} roda uma versão mais antiga do servidor e fica fora dos totais.",
   "732708950237004e": "Este cliente é mais antigo que o servidor em {environment}; o uso dele fica fora dos totais.",
   "9758c2ede06aa19b": "Hoje às {hour}",
@@ -523,5 +522,9 @@
   "9a8fd03416860d24": "PRs que pedem minha revisão",
   "01e7836447bcad93": "Issues atribuídas a mim",
   "b58980afcbe01f90": "Conflita com {baseBranch}",
-  "8167007da7108ffe": "Tem conflitos"
+  "8167007da7108ffe": "Tem conflitos",
+  "fd551a92f829316d": "Indefinidamente",
+  "175fd48b1f788f46": "Permita o acesso ao uso para mostrar os limites deste agente.",
+  "161135f0aea4d1ca": "{source}: nenhuma conta do Codex, Claude ou Grok. Ignorados: {providers}.",
+  "69150fe436b3a0c2": "{count, plural, one {{count} registro de uso malformado ou inconsistente foi ignorado; o uso pode estar incompleto.} other {{count} registros de uso malformados ou inconsistentes foram ignorados; o uso pode estar incompleto.}}"
 }

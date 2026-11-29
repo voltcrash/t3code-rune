@@ -1,7 +1,6 @@
 import { EDITORS, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveEditorCommand } from "@t3tools/shared/editor";
-import { withPathDirectoryListings } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -17,6 +16,6 @@ export const findRemoteEditors = Effect.fn("desktop.findRemoteEditors")(function
         : Effect.succeed(false);
     },
     { concurrency: 8 },
-  ).pipe(withPathDirectoryListings);
+  );
   return REMOTE_CAPABLE_EDITOR_IDS.filter((_, index) => resolved[index]);
 });

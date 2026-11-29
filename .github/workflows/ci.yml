@@ -180,6 +180,13 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.apt.outcome == 'success' && needs.changes.outputs.build != 'false' }}
         run: vp run build:desktop
 
+      # Release-only otherwise; build-exe rejects imports a single-executable cannot resolve.
+      - name: Build CLI single-executable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          node apps/server/scripts/cli.ts build-exe
+          apps/server/dist-exe/t3 --version
+
       # Exercise the native client against the same upgrade fixture as the release check.
       - name: Open the seeded thread in the built desktop app
         id: desktop_launch
@@ -299,7 +306,7 @@ jobs:
         run: python3 -B .github/scripts/windows-upgrade-baselines.test.py
 
       - name: Test release checks
-        run: node --test .github/scripts/check-nightly-release.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/mobile-preview-comment.test.cjs .github/scripts/mobile-ios-preview-record.test.cjs .github/scripts/test-delta.test.cjs
+        run: node --test .github/scripts/check-nightly-release.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/mobile-preview-comment.test.cjs .github/scripts/mobile-ios-preview-record.test.cjs .github/scripts/test-delta.test.cjs .github/scripts/workflow-credentials.test.cjs
 
       - name: Finish installing browser secret helper build libraries
         timeout-minutes: 5

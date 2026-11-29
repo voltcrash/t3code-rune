@@ -121,7 +121,6 @@
   "6396e258f924870c": "Couldn’t open the link.",
   "6b2ce50ea6a13f57": "Click to reveal email",
   "34ce8910007bfaf1": "Click to hide email",
-  "612170d804b03320": "{count, plural, one {{count} malformed or inconsistent usage record(s) were skipped; usage may be incomplete.} other {{count} malformed or inconsistent usage record(s) were skipped; usage may be incomplete.}}",
   "ee448ceb6820ce2f": "{environment} runs an older server version and is excluded from totals.",
   "732708950237004e": "This client is older than the server on {environment}; its usage is excluded from totals.",
   "9758c2ede06aa19b": "{hour} today",
@@ -523,5 +522,9 @@
   "9a8fd03416860d24": "PRs Requesting My Review",
   "01e7836447bcad93": "Issues Assigned to Me",
   "b58980afcbe01f90": "Conflicts with {baseBranch}",
-  "8167007da7108ffe": "Has conflicts"
+  "8167007da7108ffe": "Has conflicts",
+  "fd551a92f829316d": "Indefinitely",
+  "175fd48b1f788f46": "Allow usage access to show this agent's limits.",
+  "161135f0aea4d1ca": "{source}: No Codex, Claude, or Grok accounts. Skipped {providers}.",
+  "69150fe436b3a0c2": "{count, plural, one {{count} malformed or inconsistent usage record was skipped; usage may be incomplete.} other {{count} malformed or inconsistent usage records were skipped; usage may be incomplete.}}"
 }
