@@ -24,11 +24,13 @@ pub(super) struct NewThreads {
     pub active: Option<String>,
     project_picker: ComboboxState,
     drafts: HashMap<String, LaunchDraft>,
+    preferred_by_project: HashMap<String, String>,
     catalog_watch: Option<(u64, String, u64)>,
     catalog_dirty: bool,
 }
 
 struct LaunchDraft {
+    project: String,
     created: Instant,
     sidebar_preview: Option<SidebarPreview>,
     prompt: TextEdit,
@@ -42,7 +44,6 @@ struct LaunchDraft {
     permissions: ProviderPermissions,
     runtime_override: Option<String>,
     picker: ComboboxState,
-    operation: String,
     uncertain: bool,
 }
 
@@ -75,20 +76,28 @@ impl NewThreads {
             .filter(|draft| !draft.uncertain)
             .map(|d| &d.prompt)
     }
-    pub(super) fn has_draft(&self, project: &str) -> bool {
-        self.drafts.contains_key(project)
+    pub(super) fn active_project(&self) -> Option<&str> {
+        Some(&self.drafts.get(self.active.as_ref()?)?.project)
+    }
+    pub(super) fn has_draft(&self, id: &str) -> bool {
+        self.drafts.contains_key(id)
     }
     pub(super) fn projects_with_draft_content(&self) -> impl Iterator<Item = &str> {
         self.drafts
-            .iter()
-            .filter(|(_, draft)| draft.has_content())
-            .map(|(project, _)| project.as_str())
+            .values()
+            .filter(|draft| draft.has_content())
+            .map(|draft| draft.project.as_str())
     }
     pub(super) fn sidebar_previews(
         &self,
-    ) -> impl Iterator<Item = (&str, Instant, &SidebarPreview)> {
+    ) -> impl Iterator<Item = (&str, &str, Instant, &SidebarPreview)> {
         self.drafts.iter().filter_map(|(id, draft)| {
-            Some((id.as_str(), draft.created, draft.sidebar_preview.as_ref()?))
+            Some((
+                id.as_str(),
+                draft.project.as_str(),
+                draft.created,
+                draft.sidebar_preview.as_ref()?,
+            ))
         })
     }
 
@@ -100,15 +109,16 @@ impl NewThreads {
             draft.sidebar_preview = draft.preview();
         }
     }
-    fn activate(&mut self, project: &str) {
-        if self.active.as_deref() != Some(project) {
+    fn activate(&mut self, id: &str) {
+        if self.active.as_deref() != Some(id) {
             self.leave();
-            self.active = Some(project.to_owned());
+            self.active = Some(id.to_owned());
+            self.catalog_dirty = true;
         }
         self.project_picker = ComboboxState::default();
     }
-    pub(super) fn reopen(&mut self, project: &str) {
-        self.activate(project);
+    pub(super) fn reopen(&mut self, id: &str) {
+        self.activate(id);
         self.current().picker = ComboboxState::default();
     }
     pub fn configure(
@@ -118,45 +128,78 @@ impl NewThreads {
         permissions: ProviderPermissions,
         worktree: bool,
         base: &str,
-    ) {
-        self.activate(&project);
-        let draft = self.drafts.entry(project).or_insert_with(|| LaunchDraft {
-            created: Instant::now(),
-            sidebar_preview: None,
-            prompt: TextEdit::new(""),
-            files: vec![],
-            base: TextEdit::new(base),
-            checkout_branch: base.to_owned(),
-            worktree,
-            model: None,
-            picked: None,
-            choices: Vec::new(),
-            permissions: Default::default(),
-            runtime_override: None,
-            picker: ComboboxState::default(),
-            operation: Uuid::new_v4().to_string(),
-            uncertain: false,
-        });
-        if draft.uncertain {
-            return;
+        resume: Option<&str>,
+    ) -> String {
+        let reusable = |id: &&str| {
+            self.drafts.get(*id).is_some_and(|draft| {
+                draft.project == project && (draft.uncertain || !draft.has_content())
+            })
+        };
+        let preferred = self.preferred_by_project.get(&project).map(String::as_str);
+        let id = resume
+            .filter(|id| {
+                self.drafts
+                    .get(*id)
+                    .is_some_and(|draft| draft.project == project)
+            })
+            .or_else(|| preferred.filter(reusable))
+            .or_else(|| self.active.as_deref().filter(reusable))
+            .map(str::to_owned)
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+        if resume.is_none() {
+            self.preferred_by_project
+                .insert(project.clone(), id.clone());
         }
-        draft.update_models(choices, permissions);
-        draft.checkout_branch = base.to_owned();
-        draft.picker = ComboboxState::default();
+        self.activate(&id);
+        let draft = self
+            .drafts
+            .entry(id.clone())
+            .or_insert_with(|| LaunchDraft {
+                project,
+                created: Instant::now(),
+                sidebar_preview: None,
+                prompt: TextEdit::new(""),
+                files: vec![],
+                base: TextEdit::new(base),
+                checkout_branch: base.to_owned(),
+                worktree,
+                model: None,
+                picked: None,
+                choices: Vec::new(),
+                permissions: Default::default(),
+                runtime_override: None,
+                picker: ComboboxState::default(),
+                uncertain: false,
+            });
+        if !draft.uncertain {
+            draft.update_models(choices, permissions);
+            draft.checkout_branch = base.to_owned();
+            draft.picker = ComboboxState::default();
+        }
+        id
     }
-    pub fn mark_unconfirmed(&mut self, project: &str, uncertain: bool) {
-        if let Some(draft) = self.drafts.get_mut(project) {
+    pub fn mark_unconfirmed(&mut self, id: &str, uncertain: bool) {
+        if let Some(draft) = self.drafts.get_mut(id) {
             draft.uncertain = uncertain;
         }
     }
-    pub fn forget(&mut self, project: &str) {
-        self.drafts.remove(project);
-        if self.active.as_deref() == Some(project) {
+    pub fn forget(&mut self, id: &str) {
+        if let Some(draft) = self.drafts.remove(id)
+            && self
+                .preferred_by_project
+                .get(&draft.project)
+                .is_some_and(|preferred| preferred == id)
+        {
+            self.preferred_by_project.remove(&draft.project);
+        }
+        if self.active.as_deref() == Some(id) {
             self.active = None;
         }
     }
     pub fn retain(&mut self, available: impl Fn(&str) -> bool) {
-        self.drafts.retain(|id, _| available(id));
+        self.drafts.retain(|_, draft| available(&draft.project));
+        self.preferred_by_project
+            .retain(|_, id| self.drafts.contains_key(id));
         if self
             .active
             .as_ref()
@@ -291,7 +334,7 @@ impl Desktop {
         if draft.uncertain || !self.can_operate {
             return None;
         }
-        Some((self.workspace.feed?, id))
+        Some((self.workspace.feed?, &draft.project))
     }
 
     pub(super) fn sync_draft_model_watch(&mut self) {
@@ -359,6 +402,7 @@ impl Desktop {
             self.close_sidebar_drawer();
             self.send(Request::PrepareThread {
                 project: project.to_owned(),
+                draft: None,
             });
         }
     }
@@ -369,7 +413,7 @@ impl Desktop {
         if self.pending || !self.can_operate || self.submit_after_paste() {
             return;
         }
-        let Some(project) = self.new_threads.active.clone() else {
+        let Some(operation) = self.new_threads.active.clone() else {
             return;
         };
         let draft = self.new_threads.current();
@@ -382,7 +426,7 @@ impl Desktop {
         let request = Request::LaunchThread {
             runtime: choice.runtime.clone(),
             runtime_override: draft.runtime_override.clone(),
-            project,
+            project: draft.project.clone(),
             model: draft.model.clone().unwrap(),
             text: crate::mentions::prompt(&draft.prompt),
             files: draft
@@ -391,7 +435,7 @@ impl Desktop {
                 .filter(|f| f.selected(&draft.prompt))
                 .cloned()
                 .collect(),
-            operation: draft.operation.clone(),
+            operation,
             base: draft.worktree.then(|| draft.base.text.trim().to_owned()),
         };
         self.send(request);
@@ -417,9 +461,10 @@ pub(super) fn view(
     let heading_width = (width - lane.left - lane.right)
         .clamp(0., s.chat_width.limit().unwrap_or(1024.).min(1024.));
     let compact = width < 404.;
-    let draft = &s.new_threads.drafts[project];
+    let id = s.new_threads.active.as_ref().expect("open draft");
+    let draft = &s.new_threads.drafts[id];
     let locked = s.pending || draft.uncertain;
-    let target = super::attachments::Target::Project(project.to_owned());
+    let target = super::attachments::Target::Draft(id.clone());
     s.mentions.view(&target, cx, kit, overlays);
     let field = composer::input(
         cx,
@@ -607,7 +652,11 @@ pub(super) fn view(
                     }),
             ),
     )
-    .on_choose(|s, id, _| s.prepare_thread(id))
+    .on_choose(|s, id, _| {
+        if s.new_threads.active_project() != Some(id) {
+            s.prepare_thread(id);
+        }
+    })
     .build(kit, overlays);
     let mut headline = if inline { row() } else { col() };
     headline = headline.w(heading_width).center().gap(8.);
@@ -691,34 +740,67 @@ mod tests {
     #[test]
     fn sidebar_previews_change_when_leaving_a_draft() {
         let mut drafts = NewThreads::default();
-        drafts.configure("a".into(), vec![], Default::default(), false, "");
+        let a = drafts.configure("a".into(), vec![], Default::default(), false, "", None);
         drafts.current().prompt = TextEdit::new("  Original title\nSecond line  ");
         assert!(drafts.sidebar_previews().next().is_none());
-        drafts.configure("b".into(), vec![], Default::default(), false, "");
+        let b = drafts.configure("b".into(), vec![], Default::default(), false, "", None);
         assert!(
-            matches!(drafts.sidebar_previews().next(), Some(("a", _, SidebarPreview::Text(s))) if s == "Original title")
+            matches!(drafts.sidebar_previews().next(), Some((_, "a", _, SidebarPreview::Text(s))) if s == "Original title")
         );
         drafts.current().files.push(Attachment::local("photo.png"));
-        drafts.reopen("a");
+        drafts.reopen(&a);
         drafts.current().prompt = TextEdit::new("Edited title");
-        drafts.configure("a".into(), vec![], Default::default(), false, "");
+        drafts.configure("a".into(), vec![], Default::default(), false, "", Some(&a));
         assert!(
             matches!(&drafts.current().sidebar_preview, Some(SidebarPreview::Text(s)) if s == "Original title")
         );
         drafts.leave();
         assert!(
-            matches!(&drafts.drafts["a"].sidebar_preview, Some(SidebarPreview::Text(s)) if s == "Edited title")
+            matches!(&drafts.drafts[&a].sidebar_preview, Some(SidebarPreview::Text(s)) if s == "Edited title")
         );
         assert!(matches!(
-            drafts.drafts["b"].sidebar_preview,
+            drafts.drafts[&b].sidebar_preview,
             Some(SidebarPreview::Attachments(1))
         ));
-        drafts.reopen("a");
+        drafts.reopen(&a);
         drafts.current().prompt.clear();
         drafts.leave();
-        assert!(drafts.drafts["a"].sidebar_preview.is_none());
-        drafts.forget("b");
+        assert!(drafts.drafts[&a].sidebar_preview.is_none());
+        drafts.forget(&b);
         assert!(drafts.sidebar_previews().next().is_none());
+    }
+
+    #[test]
+    fn new_threads_in_the_same_project_keep_separate_prompts() {
+        let mut drafts = NewThreads::default();
+        let start = |drafts: &mut NewThreads| {
+            drafts.configure("p".into(), vec![], Default::default(), false, "main", None)
+        };
+        let first = start(&mut drafts);
+        drafts.current().prompt.insert("first task");
+        let second = start(&mut drafts);
+        assert!(drafts.current().prompt.text.is_empty());
+        assert_ne!(first, second);
+        start(&mut drafts);
+        assert_eq!(drafts.active.as_ref(), Some(&second));
+        drafts.current().files.push(Attachment::local("photo.png"));
+        let newer = start(&mut drafts);
+        assert_eq!(drafts.sidebar_previews().count(), 2);
+        drafts.reopen(&first);
+        assert_eq!(drafts.current().prompt.text, "first task");
+        drafts.forget(&second);
+        assert_eq!(drafts.active.as_ref(), Some(&first));
+        assert!(drafts.has_draft(&first));
+        assert!(!drafts.has_draft(&second));
+        drafts.reopen(&newer);
+        drafts.current().prompt.insert("newer task");
+        drafts.reopen(&first);
+        drafts.current().prompt.clear();
+        start(&mut drafts);
+        assert_eq!(drafts.active.as_ref(), Some(&first));
+        drafts.leave();
+        start(&mut drafts);
+        assert_eq!(drafts.active.as_ref(), Some(&first));
     }
 
     #[test]
@@ -735,7 +817,14 @@ mod tests {
             serde_json::from_str(r#"{"replay":[{"mode":"approval-required","label":"Supervised","description":""}]}"#).unwrap()
         };
         let mut drafts = NewThreads::default();
-        drafts.configure("a".into(), vec![choice("one")], modes(), false, "main");
+        drafts.configure(
+            "a".into(),
+            vec![choice("one")],
+            modes(),
+            false,
+            "main",
+            None,
+        );
         drafts
             .editable_files()
             .unwrap()
@@ -743,7 +832,7 @@ mod tests {
             .push(Attachment::local("photo.png"));
         assert!(drafts.current().ready());
         drafts.current().runtime_override = Some("approval-required".into());
-        let original = drafts.current().operation.clone();
+        let original = drafts.active.clone().unwrap();
         let mut app = Desktop::new();
         app.workspace.feed = Some(5);
         app.can_operate = true;
@@ -782,12 +871,19 @@ mod tests {
         update(&mut app, 5, "during-launch");
         assert_eq!(app.new_threads.current().model.as_deref(), Some("one"));
         let mut drafts = app.new_threads;
-        drafts.mark_unconfirmed("a", true);
-        drafts.configure("b".into(), vec![choice("two")], modes(), true, "main");
+        drafts.mark_unconfirmed(&original, true);
+        drafts.configure("b".into(), vec![choice("two")], modes(), true, "main", None);
         assert!(drafts.current().prompt.text.is_empty());
         assert!(drafts.projects_with_draft_content().eq(["a"]));
-        drafts.configure("a".into(), vec![choice("one")], modes(), false, "main");
-        assert_eq!(drafts.current().operation, original);
+        drafts.configure(
+            "a".into(),
+            vec![choice("one")],
+            modes(),
+            false,
+            "main",
+            None,
+        );
+        assert_eq!(drafts.active.as_ref(), Some(&original));
         assert_eq!(drafts.current().files[0].path, "photo.png");
         assert!(drafts.editable_files().is_none());
         drafts.configure(
@@ -796,18 +892,20 @@ mod tests {
             modes(),
             false,
             "main",
+            None,
         );
-        assert_eq!(drafts.current().operation, original);
+        assert_eq!(drafts.active.as_ref(), Some(&original));
         assert_eq!(drafts.current().model.as_deref(), Some("one"));
-        drafts.mark_unconfirmed("a", false);
+        drafts.mark_unconfirmed(&original, false);
         drafts.configure(
             "a".into(),
             vec![choice("replacement")],
             modes(),
             false,
             "main",
+            Some(&original),
         );
-        assert_eq!(drafts.current().operation, original);
+        assert_eq!(drafts.active.as_ref(), Some(&original));
         assert_eq!(drafts.current().model.as_deref(), Some("replacement"));
         assert_eq!(
             drafts.current().permission().unwrap().mode,
@@ -819,7 +917,14 @@ mod tests {
             r#"{"replay":[{"mode":"full-access","label":"Full access","description":""}]}"#,
         )
         .unwrap();
-        drafts.configure("a".into(), vec![changed], permissions, false, "main");
+        drafts.configure(
+            "a".into(),
+            vec![changed],
+            permissions,
+            false,
+            "main",
+            Some(&original),
+        );
         assert!(!drafts.current().ready());
         drafts.retain(|id| id == "b");
         assert!(drafts.active.is_none());

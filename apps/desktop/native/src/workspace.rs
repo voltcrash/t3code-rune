@@ -834,8 +834,7 @@ impl Desktop {
         if current_project || active.next().is_none() {
             let target = self
                 .new_threads
-                .active
-                .as_deref()
+                .active_project()
                 .or_else(|| self.workspace.visible_thread().map(|t| t.project.as_str()))
                 .or_else(|| self.landing.project())
                 .filter(|id| self.workspace.project(id).is_some_and(|p| !p.archived))
@@ -986,8 +985,14 @@ impl Desktop {
     }
 
     fn refresh_visible(&mut self) {
-        if let Some(id) = self.new_threads.active.clone() {
-            self.prepare_thread(&id);
+        if let Some(project) = self.new_threads.active_project() {
+            if !self.can_operate {
+                return;
+            }
+            self.send(Request::PrepareThread {
+                project: project.to_owned(),
+                draft: self.new_threads.active.clone(),
+            });
         } else if self.workspace.conversation.is_some() && !self.workspace.show_projects {
             self.refresh_thread();
         } else {
@@ -2071,7 +2076,7 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
     if s.workspace.drawer.replace(drawer).is_some() != drawer.is_some() {
         s.workspace.sidebar_relocated.set(true);
     }
-    let composing = s.new_threads.active.as_deref();
+    let composing = s.new_threads.active_project();
     let mut overlays = Vec::new();
     let thread = s.workspace.visible_thread();
     let inset = cx.chrome_insets();

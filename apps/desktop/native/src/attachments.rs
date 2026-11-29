@@ -228,7 +228,7 @@ const TOO_MANY: &str = "You can attach up to 100 files per message.";
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Target {
     Thread(String),
-    Project(String),
+    Draft(String),
 }
 
 pub(super) struct PendingPaste {
@@ -288,7 +288,7 @@ impl Desktop {
 impl Target {
     pub(super) fn active(&self, app: &Desktop) -> bool {
         match self {
-            Self::Project(id) => app.new_threads.active.as_ref() == Some(id),
+            Self::Draft(id) => app.new_threads.active.as_ref() == Some(id),
             Self::Thread(id) => {
                 app.new_threads.active.is_none()
                     && !app.workspace.show_projects
@@ -363,7 +363,7 @@ impl Target {
             release_unreachable(files, edit);
         };
         match self {
-            Self::Project(_) => {
+            Self::Draft(_) => {
                 if let Some((files, edit)) = app.new_threads.editable_files() {
                     change(files, edit)
                 }
@@ -410,7 +410,7 @@ impl Target {
             return false;
         }
         let editor = match self {
-            Self::Project(id) => app.new_threads.prompt(id),
+            Self::Draft(id) => app.new_threads.prompt(id),
             Self::Thread(id) => app.workspace.drafts.get(id).map(|draft| &draft.editor),
         };
         let Some(edit) = editor else {
@@ -696,9 +696,15 @@ mod tests {
     #[test]
     fn submit_waits_for_all_clipboard_reads_from_the_current_composer() {
         let mut app = Desktop::new();
-        app.new_threads
-            .configure("project".into(), vec![], Default::default(), false, "main");
-        let project = Target::Project("project".into());
+        let id = app.new_threads.configure(
+            "project".into(),
+            vec![],
+            Default::default(),
+            false,
+            "main",
+            None,
+        );
+        let project = Target::Draft(id);
         let first = app.begin_plain_paste(&project);
         assert_eq!(first, app.begin_plain_paste(&project));
         assert!(app.submit_after_paste());
@@ -726,9 +732,15 @@ mod tests {
             input: 120_000,
             file: 1000,
         };
-        app.new_threads
-            .configure("source".into(), vec![], Default::default(), false, "main");
-        let source = Target::Project("source".into());
+        let id = app.new_threads.configure(
+            "source".into(),
+            vec![],
+            Default::default(),
+            false,
+            "main",
+            None,
+        );
+        let source = Target::Draft(id);
         assert!(source.paste(&mut app, &ClipboardContent::new("a folded file")));
         let clipboard = app.copied_files.clone();
         let (files, edit) = app.new_threads.editable_files().unwrap();
@@ -750,14 +762,15 @@ mod tests {
         release_unreachable(files, edit);
         assert!(files.is_empty() && path.exists());
 
-        app.new_threads.configure(
+        let id = app.new_threads.configure(
             "destination".into(),
             vec![],
             Default::default(),
             false,
             "main",
+            None,
         );
-        let destination = Target::Project("destination".into());
+        let destination = Target::Draft(id);
         app.text_paste.input = wire.encode_utf16().count() - 1;
         assert!(destination.paste(&mut app, &ClipboardContent::new(&wire)));
         assert!(app.new_threads.editable_files().unwrap().0.is_empty());
@@ -804,9 +817,15 @@ mod tests {
     fn paste_keeps_text_editable_and_stages_images_only_in_the_active_writable_draft() {
         let mut app = Desktop::new();
         app.can_operate = true;
-        app.new_threads
-            .configure("project".into(), vec![], Default::default(), false, "main");
-        let target = Target::Project("project".into());
+        let id = app.new_threads.configure(
+            "project".into(),
+            vec![],
+            Default::default(),
+            false,
+            "main",
+            None,
+        );
+        let target = Target::Draft(id);
         app.text_paste = TextPasteLimits {
             threshold: 32 * 1024,
             input: 120_000,
@@ -885,8 +904,14 @@ mod tests {
         let writer = std::os::windows::io::OwnedHandle::from(writer);
         let mut app = Desktop::new();
         app.output = Some(writer.into());
-        app.new_threads
-            .configure("project".into(), vec![], Default::default(), false, "main");
+        let draft = app.new_threads.configure(
+            "project".into(),
+            vec![],
+            Default::default(),
+            false,
+            "main",
+            None,
+        );
         let file = Selection::png(b"staged clipboard bytes").unwrap();
         let path = PathBuf::from(&file.path);
         let (files, _) = app.new_threads.editable_files().unwrap();
@@ -903,7 +928,7 @@ mod tests {
         };
         app.send(request);
         let id = app.request_id;
-        app.new_threads.forget("project");
+        app.new_threads.forget(&draft);
         app.environment = Some("old-environment".into());
         app.receive(crate::WorkerMessage {
             id: None,

@@ -62,7 +62,7 @@ pub(crate) struct Settings {
 
 enum ContextAction {
     Scripts,
-    Checkout,
+    Checkout(String),
     Editor,
     Copy { point: (f32, f32) },
 }
@@ -118,7 +118,7 @@ impl Desktop {
         if !self.workspace.details.mounted.get() {
             return None;
         }
-        if let Some(project) = self.new_threads.active.as_deref() {
+        if let Some(project) = self.new_threads.active_project() {
             return Some((true, project));
         }
         self.workspace
@@ -127,7 +127,7 @@ impl Desktop {
     }
 
     fn details_path(&self) -> Option<&str> {
-        if let Some(id) = self.new_threads.active.as_deref() {
+        if let Some(id) = self.new_threads.active_project() {
             if self.new_threads.details_checkout().0 {
                 return None;
             }
@@ -286,6 +286,7 @@ impl Desktop {
             .is_some_and(|p| !same(p) || inline || !self.can_show_details());
         let close_menu = details.menu.as_ref().is_some_and(|m| {
             !same(&m.target)
+                || matches!(&m.action, ContextAction::Checkout(draft) if self.new_threads.active.as_ref() != Some(draft))
                 || (matches!(m.action, ContextAction::Scripts) && !self.has_scripts())
                 || close_popup
                 || if inline {
@@ -371,8 +372,7 @@ fn context_row(s: &Desktop, settings: &Settings, theme: &tok::Theme) -> El {
     let path = s.details_path();
     let (context, folder, editable) = if let Some(project) = s
         .new_threads
-        .active
-        .as_deref()
+        .active_project()
         .and_then(|id| s.workspace.project(id))
     {
         let (worktree, editable) = s.new_threads.details_checkout();
@@ -436,7 +436,11 @@ fn context_row(s: &Desktop, settings: &Settings, theme: &tok::Theme) -> El {
             .radius(8.)
             .hover(theme.hover)
             .child(icon(&glyphs::CHEVRON_DOWN, 16.).color(theme.text_secondary))
-            .on_press(|s: &mut Desktop| s.open_details_menu(ContextAction::Checkout));
+            .on_press(|s: &mut Desktop| {
+                if let Some(draft) = s.new_threads.active.clone() {
+                    s.open_details_menu(ContextAction::Checkout(draft));
+                }
+            });
     } else {
         control = control.role("group");
     }
@@ -502,21 +506,20 @@ pub(super) fn menu(s: &Desktop, kit: &Kit, overlays: &mut Vec<El>) {
                     .on_select_tx(Desktop::copy_details_path),
             );
         }
-        ContextAction::Checkout => {
+        ContextAction::Checkout(draft) => {
             let (active, editable) = s.new_threads.details_checkout();
-            let project = &target.1;
             for (worktree, text) in [
                 (false, &settings.labels.checkout),
                 (true, &settings.labels.worktree),
             ] {
-                let project = project.clone();
+                let draft = draft.clone();
                 menu = menu.item(
                     MenuItem::new(text)
                         .checked(active == worktree)
                         .disabled(s.pending || !editable)
                         .on_select_tx(move |s: &mut Desktop, tx| {
                             s.workspace.details.menu = None;
-                            if s.new_threads.active.as_ref() == Some(&project) && !s.pending {
+                            if s.new_threads.active.as_ref() == Some(&draft) && !s.pending {
                                 s.new_threads.set_details_checkout(worktree);
                             }
                             tx.focus_when_shown("details-context", true);

@@ -137,8 +137,8 @@ impl History {
         }
     }
 
-    pub fn launched(&mut self, project: &str, id: &str) {
-        if self.current == Page::NewThread(project.into()) {
+    pub fn launched(&mut self, draft: &str, id: &str) {
+        if self.current == Page::NewThread(draft.into()) {
             self.current = Page::Thread(id.into());
             self.forward.clear();
         }
@@ -163,24 +163,24 @@ impl Desktop {
             Some(Page::PullRequests) => self.open_index_page(Page::PullRequests),
             Some(page @ Page::Issue(_)) => self.open_index_page(page),
             Some(Page::Thread(id)) => self.open_thread(&id),
-            Some(Page::NewThread(project)) => self.open_sidebar_draft(&project),
+            Some(Page::NewThread(draft)) => self.open_sidebar_draft(&draft),
             None => {}
         }
     }
-    pub(super) fn open_sidebar_draft(&mut self, project: &str) {
-        if self.pending || !self.new_threads.has_draft(project) {
+    pub(super) fn open_sidebar_draft(&mut self, draft: &str) {
+        if self.pending || !self.new_threads.has_draft(draft) {
             return;
         }
         self.close_sidebar_drawer();
-        if self.new_threads.active.as_deref() == Some(project) {
+        if self.new_threads.active.as_deref() == Some(draft) {
             return;
         }
         self.leave_landing();
         self.leave_visible_thread();
         self.close_conversation_inspectors();
-        self.history.visit(Page::NewThread(project.into()));
+        self.history.visit(Page::NewThread(draft.into()));
         self.workspace.show_projects = false;
-        self.new_threads.reopen(project);
+        self.new_threads.reopen(draft);
     }
 }
 
@@ -351,13 +351,14 @@ mod tests {
         });
         assert!(!app.pending && !app.pairing);
         assert_eq!(app.environment.as_deref(), Some("Original workspace"));
-        assert_eq!(app.history.current, Page::NewThread("p".into()));
+        let draft_id = app.new_threads.active.clone().unwrap();
+        assert_eq!(app.history.current, Page::NewThread(draft_id.clone()));
         assert!(!app.history.available(false));
         app.environment = Some("Test".into());
         app.show_projects();
         app.workspace.refresh_request = Some(2);
         app.go(false);
-        assert_eq!(app.new_threads.active.as_deref(), Some("p"));
+        assert_eq!(app.new_threads.active.as_ref(), Some(&draft_id));
         app.go(true);
         app.request_id = 3;
         app.pending = true;
