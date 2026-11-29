@@ -1,6 +1,6 @@
 use super::{Desktop, Request, composer};
 use crate::attachments::Selection as Attachment;
-use rune::{El, TextEdit, TextStyle, col, row, spacer, text, text_input, tok};
+use rune::{El, TextEdit, TextStyle, col, row, spacer, text, tok};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -25,8 +25,18 @@ pub(super) struct NewThreads {
     project_picker: ComboboxState,
     drafts: HashMap<String, LaunchDraft>,
     preferred_by_project: HashMap<String, String>,
+    discarded: Vec<DiscardedDraft>,
+    pub(super) undo_until: f64,
+    pub(super) undo_claimed: bool,
+    pub(super) held_undo: bool,
     catalog_watch: Option<(u64, String, u64)>,
     catalog_dirty: bool,
+}
+
+struct DiscardedDraft {
+    id: String,
+    draft: LaunchDraft,
+    preferred: bool,
 }
 
 struct LaunchDraft {
@@ -196,8 +206,73 @@ impl NewThreads {
             self.active = None;
         }
     }
+    pub(super) fn can_discard(&self, id: &str) -> bool {
+        self.drafts
+            .get(id)
+            .is_some_and(|d| !d.uncertain && d.sidebar_preview.is_some())
+    }
+
+    pub(super) fn discard(&mut self, id: &str, now: f64) -> bool {
+        self.expire_discards(now);
+        if !self.can_discard(id) {
+            return false;
+        }
+        if self.active.as_deref() == Some(id) {
+            self.leave();
+        }
+        let (id, draft) = self.drafts.remove_entry(id).unwrap();
+        let preferred = self.preferred_by_project.get(&draft.project) == Some(&id);
+        if preferred {
+            self.preferred_by_project.remove(&draft.project);
+        }
+        self.discarded.push(DiscardedDraft {
+            id,
+            draft,
+            preferred,
+        });
+        self.undo_until = now + 5.;
+        self.undo_claimed = true;
+        true
+    }
+
+    pub(super) fn discarded_count(&self) -> usize {
+        self.discarded.len()
+    }
+
+    pub(super) fn expire_discards(&mut self, now: f64) -> bool {
+        if self.discarded.is_empty() || now < self.undo_until {
+            return false;
+        }
+        self.discarded.clear();
+        self.undo_claimed = false;
+        true
+    }
+
+    pub(super) fn undo_discards(&mut self, now: f64) -> bool {
+        self.expire_discards(now);
+        if self.discarded.is_empty() {
+            return false;
+        }
+        for DiscardedDraft {
+            id,
+            draft,
+            preferred,
+        } in self.discarded.drain(..)
+        {
+            if preferred {
+                self.preferred_by_project
+                    .entry(draft.project.clone())
+                    .or_insert_with(|| id.clone());
+            }
+            self.drafts.insert(id, draft);
+        }
+        self.undo_claimed = false;
+        true
+    }
+
     pub fn retain(&mut self, available: impl Fn(&str) -> bool) {
         self.drafts.retain(|_, draft| available(&draft.project));
+        self.discarded.retain(|item| available(&item.draft.project));
         self.preferred_by_project
             .retain(|_, id| self.drafts.contains_key(id));
         if self
@@ -481,6 +556,7 @@ pub(super) fn view(
                 .disabled(locked)
                 .on_edit(|s: &mut Desktop| &mut s.new_threads.current().prompt)
                 .on_input_change(|s: &mut Desktop, _| {
+                    s.new_threads.undo_claimed = false;
                     let draft = s.new_threads.current();
                     crate::attachments::release_unreachable(&mut draft.files, &draft.prompt);
                 })
@@ -551,7 +627,7 @@ pub(super) fn view(
     footer = footer.child(spacer());
     if !scratch && draft.worktree {
         footer = footer.child(
-            text_input(&draft.base, TextStyle::new(12.0, 400.0))
+            s.workspace_input(&draft.base, TextStyle::new(12.0, 400.0))
                 .key("launch-base")
                 .label("Base branch")
                 .single_line()
@@ -768,6 +844,39 @@ mod tests {
         assert!(drafts.drafts[&a].sidebar_preview.is_none());
         drafts.forget(&b);
         assert!(drafts.sidebar_previews().next().is_none());
+    }
+
+    #[test]
+    fn discarding_drafts_restores_each_original_until_the_notice_expires() {
+        let mut drafts = NewThreads::default();
+        let start = |drafts: &mut NewThreads| {
+            drafts.configure("p".into(), vec![], Default::default(), false, "main", None)
+        };
+        let first = start(&mut drafts);
+        drafts.current().prompt.insert("first task");
+        let second = start(&mut drafts);
+        drafts.current().files.push(Attachment::local("photo.png"));
+        drafts.leave();
+        assert!(drafts.discard(&first, 1.));
+        assert!(drafts.discard(&second, 3.));
+        let third = start(&mut drafts);
+        drafts.current().prompt.insert("third task");
+        assert!(drafts.undo_discards(7.));
+        assert_eq!(drafts.active.as_ref(), Some(&third));
+        assert_eq!(drafts.current().prompt.text, "third task");
+        drafts.reopen(&first);
+        assert_eq!(drafts.current().prompt.text, "first task");
+        drafts.reopen(&second);
+        assert_eq!(drafts.current().files[0].path, "photo.png");
+        drafts.mark_unconfirmed(&second, true);
+        assert!(!drafts.discard(&second, 10.));
+        assert!(drafts.discard(&first, 10.));
+        assert!(!drafts.undo_discards(15.));
+        assert!(!drafts.has_draft(&first));
+        drafts.mark_unconfirmed(&second, false);
+        assert!(drafts.discard(&second, 16.));
+        drafts.retain(|_| false);
+        assert!(!drafts.undo_discards(17.));
     }
 
     #[test]

@@ -882,6 +882,7 @@ pub(super) fn overlay(
         .color(theme.text)
         .on_edit(|s: &mut Desktop| &mut s.palette.as_mut().unwrap().query)
         .on_input_change(|s: &mut Desktop, tx| {
+            s.new_threads.undo_claimed = false;
             if s.file_search_location().is_some() {
                 s.search_files();
             } else {

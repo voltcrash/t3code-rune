@@ -1,5 +1,5 @@
 use super::{Desktop, MessageRow, Request, label};
-use rune::{El, FileDialogOptions, TextEdit, TextStyle, Tx, col, el, row, spacer, text_input, tok};
+use rune::{El, FileDialogOptions, TextEdit, TextStyle, Tx, col, el, row, spacer, tok};
 use rune_kit::{Dialog, Kit, MarkdownStyle, Menu, MenuItem};
 use serde::Deserialize;
 use std::borrow::Cow;
@@ -326,7 +326,8 @@ pub(super) fn overlay(s: &Desktop, theme: &tok::Theme, kit: &Kit, overlays: &mut
             error,
             ..
         } => {
-            let input = text_input(path, TextStyle::new(14., 400.))
+            let input = s
+                .workspace_input(path, TextStyle::new(14., 400.))
                 .key("plan-path")
                 .label("Workspace path")
                 .w_full()

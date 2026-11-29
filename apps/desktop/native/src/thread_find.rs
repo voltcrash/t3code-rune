@@ -1,6 +1,4 @@
-use super::{
-    Conversation, Desktop, El, MessageRow, Request, TextEdit, Tx, icon, label, row, text_input, tok,
-};
+use super::{Conversation, Desktop, El, MessageRow, Request, TextEdit, Tx, icon, label, row, tok};
 use rune::{Key, TextStyle};
 use rune_kit::glyphs;
 #[path = "thread_find/highlight.rs"]
@@ -348,7 +346,7 @@ pub(super) fn bar(s: &Desktop, pane: &Conversation, theme: &tok::Theme, dark: bo
     let search = pane.find.as_ref()?;
     let labels = s.workspace.find_labels.as_ref()?;
     search.dark.set(dark);
-    let field = text_input(&search.input, TextStyle::new(13., 400.))
+    let field = rune::text_input(&search.input, TextStyle::new(13., 400.))
         .key("thread-find-query")
         .label(&labels.title)
         .placeholder(&labels.title, theme.text_secondary)
@@ -368,9 +366,13 @@ pub(super) fn bar(s: &Desktop, pane: &Conversation, theme: &tok::Theme, dark: bo
                 .input
         })
         .on_input_change(|s: &mut Desktop, tx| {
+            s.new_threads.undo_claimed = false;
             s.schedule_find(None, Duration::from_millis(150), tx)
         })
         .on_input_key(|s: &mut Desktop, e, tx| {
+            if s.undo_sidebar_drafts_key(e, tx, true) {
+                return true;
+            }
             if e.key == Key::Escape {
                 return s.close_thread_find(tx);
             }

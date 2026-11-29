@@ -16,6 +16,7 @@ pub(super) enum Page {
 pub(super) enum Landing {
     #[default]
     Index,
+    Choosing(u64),
     Loading {
         project: String,
         request: u64,
@@ -26,7 +27,13 @@ pub(super) enum Landing {
 
 impl Landing {
     pub(super) fn matches(&self, id: Option<u64>) -> bool {
-        matches!(self, Self::Loading {request, ..} if Some(*request) == id)
+        matches!(self, Self::Loading {request, ..} | Self::Choosing(request) if Some(*request) == id)
+    }
+    pub(super) fn in_progress_or_failed(&self) -> bool {
+        matches!(
+            self,
+            Self::Choosing(_) | Self::Loading { .. } | Self::Failed(_)
+        )
     }
     pub(super) fn fail(&mut self) {
         if let Self::Loading { project, .. } = self {
@@ -379,6 +386,20 @@ mod tests {
         finish(&mut browsing);
         assert_eq!(browsing.history.current, Page::Home);
         assert!(browsing.new_threads.active.is_none());
+        let chosen = || super::super::WorkerMessage {
+            id: Some(3),
+            reply: super::super::Reply::LandingProject {
+                project: Some("p".into()),
+            },
+        };
+        browsing.landing = Landing::Choosing(3);
+        assert_eq!(browsing.landing.project(), None);
+        browsing.show_projects();
+        browsing.receive(chosen());
+        assert!(!browsing.landing.in_progress_or_failed());
+        browsing.landing = Landing::Choosing(3);
+        browsing.receive(chosen());
+        assert_eq!(browsing.landing.project(), Some("p"));
         let mut empty = Desktop::new();
         empty.can_operate = true;
         empty.workspace.feed = Some(9);

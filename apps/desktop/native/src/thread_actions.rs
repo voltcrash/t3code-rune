@@ -1,6 +1,5 @@
 use super::{
-    Desktop, El, Request, TextEdit, TextStyle, Thread, Tx, Workspace, icon, label, row, text_input,
-    tok,
+    Desktop, El, Request, TextEdit, TextStyle, Thread, Tx, Workspace, icon, label, row, tok,
 };
 use rune_kit::{Kit, Menu, MenuEntry, MenuItem, glyphs};
 use serde::Deserialize;
@@ -647,7 +646,7 @@ pub(super) fn editor(
         return None;
     }
     Some(
-        text_input(&actions.input, TextStyle::new(14., 500.))
+        s.workspace_input(&actions.input, TextStyle::new(14., 500.))
             .key("thread-title-input")
             .label("Thread title")
             .single_line()

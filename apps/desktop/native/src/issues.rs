@@ -6,9 +6,7 @@ use super::{
     workspace::{action, label},
 };
 pub(crate) use detail::{Activity, Document, Reference};
-use rune::{
-    El, GrowthSpec, Icon, ScrollSpec, TextEdit, TextStyle, col, el, icon, row, text_input, tok,
-};
+use rune::{El, GrowthSpec, Icon, ScrollSpec, TextEdit, TextStyle, col, el, icon, row, tok};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const ICON: Icon = Icon {
@@ -577,7 +575,8 @@ pub(crate) fn view(
     }
     crate::saved_views::dialog::<SavedIssues>(s, theme, overlays);
     let wide = width >= 640. && !split;
-    let search = text_input(&page.query, TextStyle::new(13., 400.))
+    let search = s
+        .workspace_input(&page.query, TextStyle::new(13., 400.))
         .key("issue-search")
         .label(&labels.search)
         .placeholder(&labels.search, theme.text_secondary)
@@ -587,7 +586,10 @@ pub(crate) fn view(
         .px(4.)
         .color(theme.text)
         .on_edit(|s: &mut Desktop| &mut s.workspace.issues.query)
-        .on_input_change(|s: &mut Desktop, _| s.load_issues("search"))
+        .on_input_change(|s: &mut Desktop, _| {
+            s.new_threads.undo_claimed = false;
+            s.load_issues("search");
+        })
         .on_submit(|s: &mut Desktop, _| s.load_issues("list"));
     let search = row()
         .center_y()
