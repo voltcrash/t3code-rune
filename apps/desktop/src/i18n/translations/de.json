@@ -528,5 +528,10 @@
   "161135f0aea4d1ca": "{source}: Keine Codex-, Claude- oder Grok-Konten. Übersprungen: {providers}.",
   "69150fe436b3a0c2": "{count, plural, one {{count} fehlerhafter oder inkonsistenter Nutzungseintrag wurde übersprungen; die Nutzung ist möglicherweise unvollständig.} other {{count} fehlerhafte oder inkonsistente Nutzungseinträge wurden übersprungen; die Nutzung ist möglicherweise unvollständig.}}",
   "d26ebc2f33cf5d30": "Aktuell",
+  "981053bcf95b3d3f": "Noch keine Threads in {project}",
+  "e3ed00af71363d39": "Noch keine Threads in diesen Projekten",
+  "0b58e43fd858408a": "Keine aktiven Threads in {project}",
+  "e3cf66218e1e3fda": "Keine aktiven Threads in diesen Projekten",
+  "3364346f40934e88": "Alle Projekte anzeigen",
   "32fc9124998ebc18": "Lokal"
 }

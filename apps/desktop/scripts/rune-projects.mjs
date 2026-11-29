@@ -1466,6 +1466,13 @@ async function handleWorkspaceRequest(request, reply) {
           current: m(msg("Current", { $context: "this project is the current one" })),
           location: host ? m(msg("Local", { $context: "machine location" })) : session.label,
         },
+        scoped_empty_labels: {
+          one: m(msg("No threads in {project} yet", { project: "{project}" })),
+          multiple: m(msg("No threads in these projects yet")),
+          inactive_one: m(msg("No active threads in {project}", { project: "{project}" })),
+          inactive_multiple: m(msg("No active threads in these projects")),
+          show_all: m(msg("Show all projects")),
+        },
         composer_hints: {
           message: m(msg("Ask anything. @ files, $ skills, / commands")),
           type_answer: m(msg("Type your answer")),

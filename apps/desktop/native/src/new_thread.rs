@@ -70,6 +70,12 @@ impl NewThreads {
     pub(super) fn has_draft(&self, project: &str) -> bool {
         self.drafts.contains_key(project)
     }
+    pub(super) fn projects_with_draft_content(&self) -> impl Iterator<Item = &str> {
+        self.drafts
+            .iter()
+            .filter(|(_, draft)| draft.has_content())
+            .map(|(project, _)| project.as_str())
+    }
     pub(super) fn reopen(&mut self, project: String) {
         self.active = Some(project);
         self.project_picker = ComboboxState::default();
@@ -229,10 +235,12 @@ impl LaunchDraft {
             .iter()
             .find(|p| p.mode == mode && p.denied.is_none())
     }
+    fn has_content(&self) -> bool {
+        !self.prompt.text.trim().is_empty() || self.files.iter().any(|f| f.selected(&self.prompt))
+    }
     fn ready(&self) -> bool {
         self.permission().is_some()
-            && (!self.prompt.text.trim().is_empty()
-                || self.files.iter().any(|f| f.selected(&self.prompt)))
+            && self.has_content()
             && (!self.worktree || !self.base.text.trim().is_empty())
     }
 }
@@ -705,6 +713,7 @@ mod tests {
         drafts.mark_unconfirmed("a", true);
         drafts.configure("b".into(), vec![choice("two")], modes(), true, "main");
         assert!(drafts.current().prompt.text.is_empty());
+        assert!(drafts.projects_with_draft_content().eq(["a"]));
         drafts.configure("a".into(), vec![choice("one")], modes(), false, "main");
         assert_eq!(drafts.current().operation, original);
         assert_eq!(drafts.current().files[0].path, "photo.png");

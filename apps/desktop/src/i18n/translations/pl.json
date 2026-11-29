@@ -528,5 +528,10 @@
   "161135f0aea4d1ca": "{source}: brak kont Codex, Claude lub Grok. Pominięto {providers}.",
   "69150fe436b3a0c2": "{count, plural, one {Pominięto {count} uszkodzony lub niespójny rekord użycia; dane użycia mogą być niepełne.} few {Pominięto {count} uszkodzone lub niespójne rekordy użycia; dane użycia mogą być niepełne.} many {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.} other {Pominięto {count} uszkodzonych lub niespójnych rekordów użycia; dane użycia mogą być niepełne.}}",
   "d26ebc2f33cf5d30": "Bieżący",
+  "981053bcf95b3d3f": "Nie ma jeszcze wątków w {project}",
+  "e3ed00af71363d39": "Nie ma jeszcze wątków w tych projektach",
+  "0b58e43fd858408a": "Brak aktywnych wątków w {project}",
+  "e3cf66218e1e3fda": "Brak aktywnych wątków w tych projektach",
+  "3364346f40934e88": "Pokaż wszystkie projekty",
   "32fc9124998ebc18": "Lokalne"
 }
