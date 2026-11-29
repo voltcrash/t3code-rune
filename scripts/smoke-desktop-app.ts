@@ -129,7 +129,9 @@ try {
         downloaded.state.message ?? "The installed updater did not download the candidate.",
       );
     }
-    const closed = NodeEvents.once(child, "exit", { signal: AbortSignal.timeout(STEP_TIMEOUT_MS) });
+    const closed = NodeEvents.EventEmitter.once(child, "exit", {
+      signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+    });
     // Installation can close the renderer before Playwright receives the IPC reply.
     await page.evaluate((v) => window.desktopBridge.installUpdate(v), version).catch(() => {});
     await closed;
