@@ -2490,7 +2490,20 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
     thread_actions::delete_dialog(s, theme, &mut overlays);
     thread_actions::archive_dialog(s, theme, &mut overlays);
     thread_actions::unpin_dialog(s, theme, &mut overlays);
-    palette::overlay(s, cx, theme, &mut overlays);
+    #[cfg(target_os = "linux")]
+    let palette_titlebar = if s.frame.full_screen {
+        0.
+    } else {
+        // Electron reserves its caption even when X11 supplies the window frame.
+        crate::CAPTION_HEIGHT / s.zoom.factor as f32
+    };
+    #[cfg(not(target_os = "linux"))]
+    let palette_titlebar = if cfg!(target_os = "macos") {
+        crate::WORKSPACE_TOPBAR_HEIGHT
+    } else {
+        overlay_height.unwrap_or_default()
+    };
+    palette::overlay(s, cx, theme, palette_titlebar, &mut overlays);
     let available = viewport[0] - if show_sidebar { width } else { 0. };
     let max_panel_width = panel_width::max_width(viewport[0], available);
     let panel_width = if split_panel {

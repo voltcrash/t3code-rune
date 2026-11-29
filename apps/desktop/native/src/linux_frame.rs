@@ -22,7 +22,7 @@ x11rb::atom_manager! {
 pub(super) struct Frame {
     window: Window,
     custom: bool,
-    full_screen: bool,
+    pub(super) full_screen: bool,
     maximized: bool,
 }
 
@@ -53,7 +53,7 @@ pub(super) fn attach(app: AppHandle<Desktop>, window: Window, scale: f64) {
         }
         app.update(move |s, _| {
             if s.frame.window == window {
-                s.frame.custom = false;
+                s.frame = Frame::default();
             }
         });
     });
@@ -82,7 +82,28 @@ fn watch(app: &AppHandle<Desktop>, window: Window, scale: f64) -> Result<()> {
         .iter()
         .all(|atom| supported.contains(atom))
     {
-        return Ok(());
+        // Window managers can report fullscreen without supporting a client-drawn frame.
+        let mut full_screen = false;
+        let mut sync = || -> Result<()> {
+            let next = atoms(&conn, window, a._NET_WM_STATE)?.contains(&a._NET_WM_STATE_FULLSCREEN);
+            if next != full_screen {
+                full_screen = next;
+                app.update(move |s, _| {
+                    if s.frame.window == window {
+                        s.frame.full_screen = next;
+                    }
+                });
+            }
+            Ok(())
+        };
+        sync()?;
+        loop {
+            match conn.wait_for_event()? {
+                Event::PropertyNotify(e) if e.atom == a._NET_WM_STATE => sync()?,
+                Event::DestroyNotify(e) if e.window == window => return Ok(()),
+                _ => {}
+            }
+        }
     }
 
     let mut gesture = gesture::Gesture::new(&conn, root, window, a._NET_WM_MOVERESIZE, scale)?;
