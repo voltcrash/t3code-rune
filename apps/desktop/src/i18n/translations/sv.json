@@ -521,5 +521,7 @@
   "262cd2c6c05667db": "Använd högst {max} tecken.",
   "3a85d6e4f8a78c72": "Det finns redan en vy med det här namnet.",
   "9a8fd03416860d24": "PR:er som väntar på min granskning",
-  "01e7836447bcad93": "Ärenden tilldelade till mig"
+  "01e7836447bcad93": "Ärenden tilldelade till mig",
+  "b58980afcbe01f90": "Konflikter med {baseBranch}",
+  "8167007da7108ffe": "Har konflikter"
 }

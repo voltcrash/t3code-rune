@@ -136,7 +136,12 @@ export function pullRequestView(
         number: entry.number,
         title: entry.title,
         state: entry.isDraft && entry.state === "open" ? "draft" : entry.state,
-        conflicting: entry.state === "open" && entry.mergeability === "conflicting",
+        conflict:
+          entry.state === "open" && !entry.isDraft && entry.mergeability === "conflicting"
+            ? entry.baseBranch
+              ? m(msg("Conflicts with {baseBranch}", { baseBranch: entry.baseBranch }))
+              : m(msg("Has conflicts"))
+            : null,
         author: entry.author?.login ?? "ghost",
         repository: entry.repository,
         updated_at: Math.floor(Date.parse(entry.updatedAt) / 1000) || 0,

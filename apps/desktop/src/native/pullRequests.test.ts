@@ -25,7 +25,7 @@ const entry = (number: number, author: string, isDraft = false): PullRequestList
   baseBranch: "main",
   state: "open",
   isDraft,
-  mergeability: "mergeable",
+  mergeability: "conflicting",
   additions: 0,
   deletions: 0,
   createdAt: "2026-11-20T00:00:00.000Z",
@@ -97,10 +97,12 @@ it("groups the viewer's own pull requests first, fills in line counts, and re-so
   expect(published[0]?.groups?.[0]?.rows[0]).toMatchObject({
     number: 2,
     state: "draft",
+    conflict: null,
     measured: false,
   });
   expect(published[1]?.groups?.[1]?.rows[0]).toMatchObject({
     number: 1,
+    conflict: "Conflicts with main",
     additions: 10,
     deletions: 3,
     measured: true,

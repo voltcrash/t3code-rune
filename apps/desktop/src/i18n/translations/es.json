@@ -521,5 +521,7 @@
   "262cd2c6c05667db": "Usa {max} caracteres como máximo.",
   "3a85d6e4f8a78c72": "Ya existe una vista con este nombre.",
   "9a8fd03416860d24": "PR que solicitan mi revisión",
-  "01e7836447bcad93": "Issues asignadas a mí"
+  "01e7836447bcad93": "Issues asignadas a mí",
+  "b58980afcbe01f90": "Conflictos con {baseBranch}",
+  "8167007da7108ffe": "Tiene conflictos"
 }
