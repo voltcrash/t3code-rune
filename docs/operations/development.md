@@ -327,12 +327,8 @@ vp run dist:desktop:linux
 vp run dist:desktop:win
 ```
 
-`dist:desktop:linux` builds the native Rune AppImage and Debian package together. It defaults to x64.
-On an ARM64 Linux host, run:
-
-```sh
-vp run dist:desktop:linux --arch arm64
-```
+`dist:desktop:linux` builds the native Rune AppImage and Debian package together for the host
+architecture (x64 or ARM64).
 
 For a stable or nightly Linux upgrade, add `--update-feed` and select a fresh output directory.
 The AppImage and Debian package share an architecture-specific manifest. The Debian package
