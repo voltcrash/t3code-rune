@@ -346,6 +346,7 @@ pub(super) struct Workspace {
     pub(crate) terminal_heights: HashMap<String, f32>,
     search: TextEdit,
     search_target: Option<String>,
+    new_thread_release: Option<(std::time::Instant, bool)>,
     project_scope: sidebar_header::ProjectScope,
     pub(super) show_projects: bool,
     show_settled: bool,
@@ -432,6 +433,7 @@ impl Workspace {
             questions: HashMap::new(),
             search: TextEdit::new(""),
             search_target: None,
+            new_thread_release: None,
             project_scope: Default::default(),
             show_projects: false,
             show_settled: false,
@@ -810,33 +812,32 @@ impl Desktop {
         }
     }
 
-    pub(super) fn new_thread_in_workspace(&mut self) {
+    pub(super) fn new_thread_in_workspace(&mut self, current_project: bool, tx: &mut Tx) {
         if self.pending || !self.can_operate {
             return;
         }
-        let project = self
-            .new_threads
-            .active
-            .clone()
-            .or_else(|| {
-                self.workspace
-                    .conversation
-                    .as_ref()
-                    .and_then(|c| self.workspace.by_thread.get(&c.id))
-                    .map(|i| self.workspace.threads[*i].project.clone())
-            })
-            .filter(|id| {
-                self.workspace.project(id).is_some_and(|p| !p.archived)
-                    && self.workspace.project_scope.includes(id)
-            });
         let mut active = self.workspace.projects.iter().filter(|p| !p.archived);
-        let single = active.next().filter(|_| active.next().is_none());
-        let scoped = self.workspace.project_scope.single().map(str::to_owned);
-        if let Some(id) = scoped.or(project).or_else(|| single.map(|p| p.id.clone())) {
-            self.prepare_thread(&id);
-        } else {
+        let first = active.next();
+        if first.is_none() && !self.workspace.scratch_available {
             self.show_projects();
+            return;
         }
+        if current_project || active.next().is_none() {
+            let target = self
+                .new_threads
+                .active
+                .as_deref()
+                .or_else(|| self.workspace.visible_thread().map(|t| t.project.as_str()))
+                .or_else(|| self.landing.project())
+                .filter(|id| self.workspace.project(id).is_some_and(|p| !p.archived))
+                .or_else(|| first.map(|p| p.id.as_str()));
+            if let Some(id) = target.map(str::to_owned) {
+                self.prepare_thread(&id);
+                return;
+            }
+        }
+        self.close_sidebar_drawer();
+        self.show_new_thread_picker(tx);
     }
     pub(super) fn open_thread(&mut self, id: &str) {
         if self.pending {

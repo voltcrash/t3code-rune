@@ -2602,15 +2602,19 @@ fn start() -> io::Result<()> {
                 }
                 return true;
             }
-            if s.can_operate && !ev.mods.shift && ev.is_command('n') {
-                if ev.mods.alt {
-                    if !tx.key_repeat() {
-                        s.prepare_scratch();
-                    }
-                    return true;
+            if s.can_operate && tx.focused() != Some("thread-terminal-grid") {
+                let scratch = ev.is_command('n') && ev.mods.alt && !ev.mods.shift;
+                let new_thread =
+                    !ev.mods.alt && (ev.is_command('n') || (ev.mods.shift && ev.is_command('o')));
+                if !scratch && !new_thread {
+                    return false;
                 }
                 if !tx.key_repeat() {
-                    s.new_thread_in_workspace();
+                    if scratch {
+                        s.prepare_scratch();
+                    } else {
+                        s.new_thread_in_workspace(ev.is_command('n') && ev.mods.shift, tx);
+                    }
                 }
                 return true;
             }
