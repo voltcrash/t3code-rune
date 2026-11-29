@@ -210,6 +210,8 @@ enum Reply {
     GitStatus {
         watch: u64,
         non_repo: bool,
+        #[serde(default)]
+        tracks_git: bool,
     },
     GitInitialized {
         watch: u64,
@@ -1276,8 +1278,13 @@ impl Desktop {
         if let Some(id) = message.id {
             self.clipboard_uploads.remove(&id);
         }
-        if let Reply::GitStatus { watch, non_repo } = message.reply {
-            self.git_status(watch, message.id, non_repo);
+        if let Reply::GitStatus {
+            watch,
+            non_repo,
+            tracks_git,
+        } = message.reply
+        {
+            self.git_status(watch, message.id, non_repo, tracks_git);
             return;
         }
         if let Reply::GitInitialized { watch, error } = message.reply {

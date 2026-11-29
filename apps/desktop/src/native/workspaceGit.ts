@@ -1,4 +1,4 @@
-import { WS_METHODS } from "@t3tools/contracts";
+import { type ProjectId, WS_METHODS } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
@@ -7,39 +7,52 @@ import type { openEnvironmentRpc } from "./environmentRpc.ts";
 type Rpc = Effect.Success<ReturnType<typeof openEnvironmentRpc>>;
 export type GitTarget = { draft: boolean; target: string; cwd: string };
 
+type Project = { id: ProjectId; tracks_folders?: boolean };
+type Emit = (nonRepo: boolean, tracksGit: boolean) => void;
+
 export function watchWorkspaceGit(
   signal: AbortSignal,
   session: { canWriteGit: boolean; vcsBranchStatus: boolean },
-  isCurrent: (target: GitTarget) => boolean,
+  currentProject: (target: GitTarget) => Project | undefined,
 ) {
   let rpc: Rpc | undefined;
-  let selected: { id: number; target: GitTarget; emit: (nonRepo: boolean) => void } | undefined;
+  let selected: { id: number; target: GitTarget; emit: Emit } | undefined;
   let active: AbortController | undefined;
+  let trackedProject: Project | undefined;
+  let tracksGit = false;
   let nonRepo = false;
   let initializing = false;
 
   function stop() {
     active?.abort();
     active = undefined;
-    if (nonRepo) selected?.emit(false);
+    if (nonRepo) selected?.emit(false, false);
+    tracksGit = false;
+    trackedProject = undefined;
     nonRepo = false;
     initializing = false;
   }
 
   function reconcile() {
-    if (!rpc || !selected || !isCurrent(selected.target)) {
+    const project = selected && currentProject(selected.target);
+    if (!rpc || !selected || !project) {
       stop();
       return;
     }
-    if (active) return;
+    const tracked = selected.target.draft && project.tracks_folders ? project : undefined;
+    if (active && tracked === trackedProject) return;
+    active?.abort();
+    initializing = false;
+    trackedProject = tracked;
     active = new AbortController();
     const lifetime = AbortSignal.any([signal, active.signal]);
     const { target, emit } = selected;
     const connected = rpc;
-    const publish = (value: boolean) => {
-      if (!lifetime.aborted && nonRepo !== value) {
+    const publish = (value: boolean, hasTrackedGit = false) => {
+      if (!lifetime.aborted && (nonRepo !== value || tracksGit !== hasTrackedGit)) {
         nonRepo = value;
-        emit(value);
+        tracksGit = hasTrackedGit;
+        emit(value, hasTrackedGit);
       }
     };
     void Effect.runPromise(
@@ -63,7 +76,14 @@ export function watchWorkspaceGit(
                   cwd: target.cwd,
                   localOnly: true,
                 })).isRepo);
-            publish(!isRepo);
+            const hasTrackedGit =
+              !isRepo && tracked
+                ? yield* connected[WS_METHODS.workspaceListFolders]({ projectId: tracked.id }).pipe(
+                    Effect.map(({ folders }) => folders.some((folder) => folder.state === "git")),
+                    Effect.orElseSucceed(() => true),
+                  )
+                : false;
+            publish(!isRepo, hasTrackedGit);
           }),
         ),
         Effect.andThen(Effect.fail("Branch subscription ended")),
@@ -83,7 +103,7 @@ export function watchWorkspaceGit(
       rpc = next;
       reconcile();
     },
-    select(id: number, target: GitTarget | null, emit: (nonRepo: boolean) => void) {
+    select(id: number, target: GitTarget | null, emit: Emit) {
       stop();
       selected = target ? { id, target, emit } : undefined;
       reconcile();
@@ -97,7 +117,7 @@ export function watchWorkspaceGit(
         !session.canWriteGit ||
         !nonRepo ||
         initializing ||
-        !isCurrent(selected.target)
+        !currentProject(selected.target)
       )
         return false;
       const owner = active;
@@ -108,7 +128,8 @@ export function watchWorkspaceGit(
         });
         if (active === owner && nonRepo) {
           nonRepo = false;
-          selected?.emit(false);
+          tracksGit = false;
+          selected?.emit(false, false);
         }
         return true;
       } finally {

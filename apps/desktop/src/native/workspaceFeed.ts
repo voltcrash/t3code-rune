@@ -130,13 +130,13 @@ export function watchWorkspace(
   const git = watchWorkspaceGit(signal, session, (target) => {
     const thread = target.draft ? undefined : threads.get(target.target);
     const project = projects.get(target.draft ? target.target : (thread?.project ?? ""));
-    return (
-      configLoaded &&
+    return configLoaded &&
       project !== undefined &&
       !project.scratch &&
       !isScratchProject({ workspaceRoot: project.path }, scratchRoot) &&
       (thread?.worktree ?? project.path) === target.cwd
-    );
+      ? project
+      : undefined;
   });
   const searchSkills = composerSkillSearch();
   let skillScope: Scope.Scope | undefined;

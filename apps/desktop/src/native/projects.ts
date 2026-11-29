@@ -190,6 +190,7 @@ export function projectSummary(
     | "projectIcon"
     | "faviconPath"
     | "defaultModelSelection"
+    | "trackedFolders"
   >,
   scratchRoot: string | undefined,
 ) {
@@ -199,6 +200,7 @@ export function projectSummary(
     icon: projectGlyph(project.title, project.projectIcon),
     favicon: project.projectIcon ? null : { path: project.faviconPath ?? null },
     path: project.workspaceRoot,
+    ...(project.trackedFolders?.length && { tracks_folders: true }),
     ...(project.defaultModelSelection && { defaultModelSelection: project.defaultModelSelection }),
     archived: project.archivedAt != null,
     activity_at: Date.parse(project.updatedAt),

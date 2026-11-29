@@ -70,19 +70,6 @@ impl NewThreads {
             .displayed_choice()
             .map(|c| c.instance.as_str())
     }
-    pub(crate) fn details_checkout(&self) -> (bool, bool) {
-        self.active
-            .as_ref()
-            .and_then(|id| self.drafts.get(id))
-            .map_or((false, false), |d| (d.worktree, !d.uncertain))
-    }
-    pub(crate) fn set_details_checkout(&mut self, worktree: bool) {
-        if self.details_checkout().1 {
-            let draft = self.current();
-            draft.worktree = worktree;
-            draft.checkout_override = Some(worktree);
-        }
-    }
     pub(super) fn prompt(&self, id: &str) -> Option<&TextEdit> {
         self.drafts
             .get(id)
@@ -435,14 +422,32 @@ impl LaunchDraft {
     fn has_content(&self) -> bool {
         !self.prompt.text.trim().is_empty() || self.files.iter().any(|f| f.selected(&self.prompt))
     }
-    fn ready(&self) -> bool {
+    fn ready(&self, worktree: bool) -> bool {
         self.permission().is_some()
             && self.has_content()
-            && (!self.worktree || !self.base.text.trim().is_empty())
+            && (!worktree || !self.base.text.trim().is_empty())
     }
 }
 
 impl Desktop {
+    pub(crate) fn details_checkout(&self) -> (bool, bool) {
+        if !self.draft_offers_workspace_modes() {
+            return (false, false);
+        }
+        self.new_threads
+            .active
+            .as_ref()
+            .and_then(|id| self.new_threads.drafts.get(id))
+            .map_or((false, false), |d| (d.worktree, !d.uncertain))
+    }
+    pub(crate) fn set_details_checkout(&mut self, worktree: bool) {
+        if self.details_checkout().1 {
+            let draft = self.new_threads.current();
+            draft.worktree = worktree;
+            draft.checkout_override = Some(worktree);
+        }
+    }
+
     fn model_watch_target(&self) -> Option<(u64, &str)> {
         let id = self.new_threads.active.as_deref()?;
         let draft = self.new_threads.drafts.get(id)?;
@@ -557,8 +562,9 @@ impl Desktop {
         let Some(operation) = self.new_threads.active.clone() else {
             return;
         };
+        let worktree = self.details_checkout().0;
         let draft = self.new_threads.current();
-        if !draft.ready() {
+        if !draft.ready(worktree) {
             return;
         }
         let Some(choice) = draft.choice() else {
@@ -577,7 +583,7 @@ impl Desktop {
                 .cloned()
                 .collect(),
             operation,
-            base: draft.worktree.then(|| draft.base.text.trim().to_owned()),
+            base: worktree.then(|| draft.base.text.trim().to_owned()),
         };
         self.send(request);
     }
@@ -673,7 +679,8 @@ pub(super) fn view(
         .center_y()
         .child(target.button(theme, locked));
     let mut footer = s.chat_width.lane(row()).center_y().gap(6.);
-    if !scratch {
+    let offers_modes = s.draft_offers_workspace_modes();
+    if offers_modes {
         let checkout = if draft.worktree {
             "New worktree"
         } else {
@@ -685,13 +692,13 @@ pub(super) fn view(
                 .disabled(locked)
                 .focusable(!locked)
                 .on_press(|s: &mut Desktop| {
-                    let (worktree, _) = s.new_threads.details_checkout();
-                    s.new_threads.set_details_checkout(!worktree);
+                    let (worktree, _) = s.details_checkout();
+                    s.set_details_checkout(!worktree);
                 }),
         );
     }
     footer = footer.child(spacer());
-    if !scratch && draft.worktree {
+    if offers_modes && draft.worktree {
         footer = footer.child(
             s.workspace_input(&draft.base, TextStyle::new(12.0, 400.0))
                 .key("launch-base")
@@ -704,7 +711,7 @@ pub(super) fn view(
                 .disabled(locked)
                 .on_edit(|s: &mut Desktop| &mut s.new_threads.current().base),
         );
-    } else if !scratch && !draft.checkout_branch.is_empty() && draft.checkout_branch != "HEAD" {
+    } else if offers_modes && !draft.checkout_branch.is_empty() && draft.checkout_branch != "HEAD" {
         footer = footer.child(permissions::branch_label(
             &draft.checkout_branch,
             theme,
@@ -737,7 +744,7 @@ pub(super) fn view(
         } else {
             "Start thread"
         },
-        !s.pending && (draft.ready() || s.dictating(&target)),
+        !s.pending && (draft.ready(offers_modes && draft.worktree) || s.dictating(&target)),
         Desktop::launch,
     ));
     let heading_font = if viewport_width >= 640. {
@@ -1021,13 +1028,61 @@ mod tests {
             app.new_threads.drafts[&sibling].prompt.text,
             "separate draft"
         );
-        app.new_threads.set_details_checkout(true);
+        app.set_details_checkout(true);
         prepare(&mut app, "scratch", true, false);
         assert!(!app.new_threads.current().worktree);
         assert!(!app.new_threads.has_draft(&empty));
         prepare(&mut app, "a", false, false);
         assert!(app.new_threads.current().worktree);
         assert_eq!(app.new_threads.current().base.text, "a-main");
+    }
+
+    #[test]
+    fn plain_folder_launch_uses_root_and_preserves_the_worktree_preference() {
+        use serde_json::{Value, json};
+        #[cfg(unix)]
+        use std::os::fd::OwnedFd as PipeHandle;
+        #[cfg(windows)]
+        use std::os::windows::io::OwnedHandle as PipeHandle;
+
+        let mut app = Desktop::new();
+        app.can_operate = true;
+        app.workspace.feed = Some(5);
+        app.workspace.upsert_project(
+            serde_json::from_value(json!({
+                "id": "p", "title": "Plain", "path": "/plain", "scratch": false, "archived": false
+            }))
+            .unwrap(),
+        );
+        let choices = serde_json::from_value(json!([{
+            "id":"one", "name":"One", "instance":"replay", "provider":"Replay",
+            "runtime":"full-access", "preferred":true
+        }]))
+        .unwrap();
+        let permissions = serde_json::from_value(json!({
+            "replay": [{"mode":"full-access", "label":"Full access", "description":""}]
+        }))
+        .unwrap();
+        app.new_threads
+            .configure("p".into(), choices, permissions, true, "", None);
+        app.new_threads.current().prompt.insert("hello");
+        let (reader, writer) = std::io::pipe().unwrap();
+        app.output = Some(PipeHandle::from(writer).into());
+        assert!(app.sync_git());
+        let watch = Some(app.last_id);
+        app.git_status(5, watch, true, false);
+        assert_eq!(app.details_checkout(), (false, false));
+        app.launch();
+        drop(app.output.take());
+        let messages = serde_json::Deserializer::from_reader(reader)
+            .into_iter::<Value>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[1]["type"], "launchthread");
+        assert_eq!(messages[1].get("base"), Some(&Value::Null));
+        app.git_status(5, watch, false, false);
+        assert_eq!(app.details_checkout(), (true, true));
     }
 
     #[test]
@@ -1057,7 +1112,7 @@ mod tests {
             .unwrap()
             .0
             .push(Attachment::local("photo.png"));
-        assert!(drafts.current().ready());
+        assert!(drafts.current().ready(false));
         drafts.current().runtime_override = Some("approval-required".into());
         let original = drafts.active.clone().unwrap();
         let mut app = Desktop::new();
@@ -1086,10 +1141,10 @@ mod tests {
         app.new_threads.current().select_model("live");
         update(&mut app, 5, "other");
         assert_eq!(app.new_threads.current().model.as_deref(), Some("live"));
-        assert!(!app.new_threads.current().ready());
+        assert!(!app.new_threads.current().ready(false));
         assert_eq!(app.new_threads.provider_instance(), Some("replay"));
         update(&mut app, 5, "live");
-        assert!(app.new_threads.current().ready());
+        assert!(app.new_threads.current().ready(false));
         app.new_threads.current().picked = None;
         update(&mut app, 5, "one");
         update(&mut app, 4, "stale");
@@ -1152,7 +1207,7 @@ mod tests {
             "main",
             Some(&original),
         );
-        assert!(!drafts.current().ready());
+        assert!(!drafts.current().ready(false));
         drafts.retain(|id| id == "b");
         assert!(drafts.active.is_none());
     }

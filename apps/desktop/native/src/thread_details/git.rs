@@ -16,6 +16,7 @@ pub(super) struct State {
     target: Option<(u64, Selection)>,
     subscription: u64,
     non_repo: bool,
+    tracks_git: bool,
     pending: Option<u64>,
 }
 
@@ -34,6 +35,10 @@ impl State {
 
 impl Desktop {
     fn git_target(&self) -> Option<Key<'_>> {
+        if let Some(id) = self.new_threads.active_project() {
+            let project = self.workspace.project(id)?;
+            return (!project.scratch).then_some((self.workspace.feed?, true, id, &project.path));
+        }
         let details = &self.workspace.details;
         let settings = details.settings.as_ref().filter(|s| s.git_actions)?;
         let (draft, id) = self.details_target()?;
@@ -50,17 +55,14 @@ impl Desktop {
                 return None;
             }
         }
-        let (project, cwd) = if draft {
-            let p = self.workspace.project(id)?;
-            (p, p.path.as_str())
-        } else {
-            let t = self.workspace.visible_thread()?;
-            (
-                self.workspace.project(&t.project)?,
-                self.thread_workspace_root()?,
-            )
-        };
-        (!project.scratch).then_some((self.workspace.feed?, draft, id, cwd))
+        let t = self.workspace.visible_thread()?;
+        let project = self.workspace.project(&t.project)?;
+        (!project.scratch).then_some((
+            self.workspace.feed?,
+            false,
+            id,
+            self.thread_workspace_root()?,
+        ))
     }
 
     pub(crate) fn sync_git(&mut self) -> bool {
@@ -105,16 +107,42 @@ impl Desktop {
         true
     }
 
-    pub(crate) fn git_status(&mut self, watch: u64, id: Option<u64>, non_repo: bool) {
+    pub(crate) fn git_status(
+        &mut self,
+        watch: u64,
+        id: Option<u64>,
+        non_repo: bool,
+        tracks_git: bool,
+    ) {
         let git = &mut self.workspace.details.git;
         if self.workspace.feed == Some(watch) && id == Some(git.subscription) {
             git.non_repo = non_repo;
+            git.tracks_git = tracks_git;
         }
     }
 
     pub(super) fn has_git_row(&self) -> bool {
         let git = &self.workspace.details.git;
-        git.non_repo && git.target.is_some() && git.key() == self.git_target()
+        self.workspace
+            .details
+            .settings
+            .as_ref()
+            .is_some_and(|s| s.git_actions)
+            && git.non_repo
+            && git.target.is_some()
+            && git.key() == self.git_target()
+    }
+
+    pub(crate) fn draft_offers_workspace_modes(&self) -> bool {
+        let Some(project) = self
+            .new_threads
+            .active_project()
+            .and_then(|id| self.workspace.project(id))
+        else {
+            return false;
+        };
+        let git = &self.workspace.details.git;
+        !project.scratch && !(git.non_repo && !git.tracks_git && git.key() == self.git_target())
     }
 
     fn init_git(&mut self, tx: &mut Tx) {
