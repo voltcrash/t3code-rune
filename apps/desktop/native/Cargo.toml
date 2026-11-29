@@ -25,10 +25,10 @@ serde_json = "1"
 tempfile = "3"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
-rune = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd", features = [
+rune = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b", features = [
   "native-file-dialog",
 ] }
-rune-kit = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd", features = [
+rune-kit = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b", features = [
   "markdown",
 ] }
 
@@ -54,9 +54,9 @@ winsafe = { version = "0.0.29", features = ["kernel"] }
 
 # Cargo applies Rune's platform patches only from the root manifest.
 [patch.crates-io]
-accesskit_macos = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
-accesskit_windows = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
-parley_engine = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
-sctk-adwaita = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
-wgpu-hal = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
-winit = { git = "https://github.com/voltcrash/rune", rev = "349b1dae73ee08d55f0b2ab06064d69dfd8f39fd" }
+accesskit_macos = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }
+accesskit_windows = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }
+parley_engine = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }
+sctk-adwaita = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }
+wgpu-hal = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }
+winit = { git = "https://github.com/voltcrash/rune", rev = "866a3d970c0e8801a28ee1d0ea67ca7d3441fc4b" }

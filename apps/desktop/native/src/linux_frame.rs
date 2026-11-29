@@ -22,13 +22,13 @@ x11rb::atom_manager! {
 pub(super) struct Frame {
     window: Window,
     custom: bool,
-    pub(super) full_screen: bool,
+    full_screen: bool,
     maximized: bool,
 }
 
 impl Frame {
-    pub(super) fn is_windowed_x11(self) -> bool {
-        self.window != 0 && !self.full_screen
+    pub(super) fn x11_full_screen(self) -> Option<bool> {
+        (self.window != 0).then_some(self.full_screen)
     }
 
     pub(super) fn visible(self) -> bool {
