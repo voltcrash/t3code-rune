@@ -71,7 +71,7 @@ export const resolveNativeWslHost = Effect.fn("nativeDesktop.resolveWslHost")(fu
     config,
     afterReady:
       config.wslRuntimeId && config.runningDistro
-        ? wsl.pruneRuntimes(config.runningDistro, config.wslRuntimeId)
+        ? wsl.pruneRuntimes(config.runningDistro, config.wslRuntimeId, config.wslT3Home ?? null)
         : Effect.void,
   };
 });

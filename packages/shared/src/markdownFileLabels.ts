@@ -16,7 +16,7 @@ const linkDestinationProcessor = unified().use(remarkParse).use(remarkKeepWindow
 const ANGLE_DESTINATION_CONTENT = /^(?:[^\\<>]|\\.)*$/;
 
 /** Reads a destination from `extractMarkdownLinkHrefs` as the renderer's parser does. */
-export function decodeMarkdownLinkEscapes(href: string): string {
+function decodeMarkdownLinkEscapes(href: string): string {
   // Only the parser knows character references, so destinations that may have one go through it.
   if (href.includes("&")) {
     // The extractor drops angle brackets, and only that form keeps an unmatched `)` in the path.

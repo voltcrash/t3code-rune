@@ -50,7 +50,7 @@ export function bindAttachments(
     if (!file || typeof file === "string" || attachment.type !== "file") return [];
     return [
       attachmentContextRecord({
-        attachment: { ...attachment, id: file.id },
+        attachment: { ...attachment, type: "file", id: file.id },
         attachmentId: attachment.id,
       }),
     ];
