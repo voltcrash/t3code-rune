@@ -23,6 +23,7 @@ pub(super) struct Choice {
 pub(super) struct NewThreads {
     pub active: Option<String>,
     project_picker: ComboboxState,
+    pub(crate) checkout_open: bool,
     drafts: HashMap<String, LaunchDraft>,
     preferred_by_project: HashMap<String, String>,
     discarded: Vec<DiscardedDraft>,
@@ -102,6 +103,7 @@ impl NewThreads {
     }
 
     pub(super) fn leave(&mut self) {
+        self.checkout_open = false;
         if let Some(id) = self.active.take()
             && let Some(draft) = self.drafts.get_mut(&id)
         {
@@ -115,6 +117,7 @@ impl NewThreads {
             self.active = Some(id.to_owned());
             self.catalog_dirty = true;
         }
+        self.checkout_open = false;
         self.project_picker = ComboboxState::default();
     }
     pub(super) fn reopen(&mut self, id: &str) {
@@ -681,21 +684,14 @@ pub(super) fn view(
     let mut footer = s.chat_width.lane(row()).center_y().gap(6.);
     let offers_modes = s.draft_offers_workspace_modes();
     if offers_modes {
-        let checkout = if draft.worktree {
-            "New worktree"
-        } else {
-            "Current checkout"
-        };
-        footer = footer.child(
-            permissions::context_button(checkout, &rune_kit::glyphs::FOLDER, theme, compact)
-                .label(checkout)
-                .disabled(locked)
-                .focusable(!locked)
-                .on_press(|s: &mut Desktop| {
-                    let (worktree, _) = s.details_checkout();
-                    s.set_details_checkout(!worktree);
-                }),
-        );
+        footer = footer.child(crate::workspace::thread_details::checkout::control(
+            s,
+            compact,
+            viewport_width < 640.,
+            theme,
+            kit,
+            overlays,
+        ));
     }
     footer = footer.child(spacer());
     if offers_modes && draft.worktree {
@@ -1070,7 +1066,25 @@ mod tests {
         app.output = Some(PipeHandle::from(writer).into());
         assert!(app.sync_git());
         let watch = Some(app.last_id);
+        let shortcut = rune::KeyEvent {
+            key: rune::Key::Command('x'),
+            mods: rune::Mods {
+                shift: true,
+                ..Default::default()
+            },
+        };
+        let mut tx = rune::Tx::default();
+        assert!(app.workspace_mode_shortcut(&shortcut, &mut tx));
+        assert!(app.new_threads.checkout_open);
+        app.pending = true;
+        app.reconcile_details();
+        app.pending = false;
+        assert!(!app.new_threads.checkout_open);
+        assert!(app.workspace_mode_shortcut(&shortcut, &mut tx));
         app.git_status(5, watch, true, false);
+        app.reconcile_details();
+        assert!(!app.new_threads.checkout_open);
+        assert!(!app.workspace_mode_shortcut(&shortcut, &mut tx));
         assert_eq!(app.details_checkout(), (false, false));
         app.launch();
         drop(app.output.take());

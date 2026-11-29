@@ -322,7 +322,7 @@ pub(super) fn context_button(
     caption: &str,
     glyph: &'static Icon,
     theme: &tok::Theme,
-    compact: bool,
+    label_size: Option<f32>,
 ) -> El {
     let button = row()
         .role("button")
@@ -334,10 +334,10 @@ pub(super) fn context_button(
         .hover(theme.text.alpha(0.07))
         .help(caption)
         .child(icon(glyph, 12.).color(theme.text_secondary));
-    if compact {
-        button
+    if let Some(size) = label_size {
+        button.child(label(caption, size, 400., theme.text_secondary).truncate())
     } else {
-        button.child(label(caption, 12., 400., theme.text_secondary).truncate())
+        button
     }
 }
 
@@ -374,7 +374,7 @@ pub(super) fn control(
         caption,
         selected.map_or(&LOCK, |(mode, _)| OptionRow::glyph(mode)),
         theme,
-        compact,
+        (!compact).then_some(12.),
     )
     .key("launch-permission-button")
     .label(format!("Permissions: {caption}"))

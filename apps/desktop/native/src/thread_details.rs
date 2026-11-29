@@ -34,6 +34,7 @@ struct Labels {
     panel: String,
     toggle: String,
     context: String,
+    workspace: Option<String>,
     checkout: String,
     locked: String,
     worktree: String,
@@ -298,13 +299,17 @@ impl Desktop {
                     details.popup.is_none()
                 }
         });
+        let close_checkout = self.new_threads.checkout_open && !self.can_pick_workspace_mode();
+        if close_checkout {
+            self.new_threads.checkout_open = false;
+        }
         if close_popup {
             self.workspace.details.popup = None;
         }
         if close_menu {
             self.workspace.details.menu = None;
         }
-        close_popup || close_menu
+        close_popup || close_menu || close_checkout
     }
 }
 
@@ -358,6 +363,9 @@ const DETAILS_ICON: Icon = Icon {
 
 #[path = "thread_details/git.rs"]
 pub(crate) mod git;
+
+#[path = "thread_details/checkout.rs"]
+pub(crate) mod checkout;
 #[path = "thread_details/scripts.rs"]
 pub(crate) mod scripts;
 

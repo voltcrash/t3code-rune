@@ -37,6 +37,7 @@ export function threadDetailsLabels() {
     initializing: m(msg("Initializing...")),
     toggle: m(msg("Toggle thread details panel")),
     context: m(msg("Run context: {context}", { context: "{context}" })),
+    workspace: m(msg("Workspace")),
     checkout: m(msg("Current checkout")),
     locked: m(msg("Local checkout")),
     worktree: m(msg("New worktree")),
