@@ -4,8 +4,7 @@ use super::{
     workspace::{action, label},
 };
 use rune::{
-    Color, El, GrowthSpec, Icon, ScrollSpec, TextEdit, TextStyle, col, el, icon, row, text,
-    text_input, tok,
+    Color, El, GrowthSpec, Icon, ScrollSpec, TextEdit, TextStyle, col, el, icon, row, text, tok,
 };
 use serde::{Deserialize, Serialize};
 
@@ -743,7 +742,8 @@ pub(crate) fn view(
     };
     crate::saved_views::dialog::<SavedPullRequests>(s, theme, overlays);
     let wide = width >= 640.;
-    let search = text_input(&page.query, TextStyle::new(13., 400.))
+    let search = s
+        .workspace_input(&page.query, TextStyle::new(13., 400.))
         .key("pull-request-search")
         .label(&labels.search)
         .placeholder(&labels.placeholder, theme.text_secondary)
@@ -753,7 +753,10 @@ pub(crate) fn view(
         .px(4.)
         .color(theme.text)
         .on_edit(|s: &mut Desktop| &mut s.workspace.pull_requests.query)
-        .on_input_change(|s: &mut Desktop, _| s.load_pull_requests("search"))
+        .on_input_change(|s: &mut Desktop, _| {
+            s.new_threads.undo_claimed = false;
+            s.load_pull_requests("search");
+        })
         .on_submit(|s: &mut Desktop, _| s.load_pull_requests("list"));
     let search = row()
         .center_y()

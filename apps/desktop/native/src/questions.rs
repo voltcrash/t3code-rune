@@ -536,11 +536,13 @@ pub(super) fn input(s: &Desktop, thread: &str, theme: &tok::Theme, cx: &rune::Cx
         |field| {
             field
                 .label("Question answer")
+                .on_input_key(|s: &mut Desktop, ev, tx| s.undo_sidebar_drafts_key(ev, tx, true))
                 .disabled(!can_edit)
                 .on_edit(move |s: &mut Desktop| {
                     &mut s.workspace.questions.get_mut(&id).unwrap().answers[step].editor
                 })
                 .on_input_change(move |s: &mut Desktop, _| {
+                    s.new_threads.undo_claimed = false;
                     s.answer_advance = None;
                     if let Some(f) = s.workspace.questions.get_mut(&typing) {
                         f.answers[step].edited = true;

@@ -1,4 +1,4 @@
-use super::{Desktop, El, Panel, TextEdit, TextStyle, Tx, button, json, text_input, tok};
+use super::{Desktop, El, Panel, TextEdit, TextStyle, Tx, button, json, tok};
 use rune_kit::{Kit, Menu, MenuItem, Placement};
 use serde::Deserialize;
 use serde_json::Value;
@@ -249,12 +249,20 @@ impl Desktop {
     }
 }
 
-fn dimension(p: &Panel, axis: Axis, name: &str, enabled: bool, theme: &tok::Theme) -> El {
+fn dimension(
+    s: &Desktop,
+    p: &Panel,
+    axis: Axis,
+    name: &str,
+    enabled: bool,
+    theme: &tok::Theme,
+) -> El {
     let edit = match axis {
         Axis::Width => &p.device.width,
         Axis::Height => &p.device.height,
     };
-    let field = text_input(edit, TextStyle::new(12., 400.))
+    let field = s
+        .workspace_input(edit, TextStyle::new(12., 400.))
         .key(axis.key())
         .label(name)
         .role("textbox")
@@ -273,6 +281,7 @@ fn dimension(p: &Panel, axis: Axis, name: &str, enabled: bool, theme: &tok::Them
             axis.edit(&mut s.workspace.browser.panel.as_mut().unwrap().device)
         })
         .on_input_change(move |s: &mut Desktop, _| {
+            s.new_threads.undo_claimed = false;
             let browser = &mut s.workspace.browser;
             if let (Some(p), Some(labels)) = (&mut browser.panel, &browser.labels) {
                 p.resize = None;
@@ -305,6 +314,7 @@ const LOCK: rune::Icon = rune::Icon {
 };
 
 pub(super) fn view(
+    s: &Desktop,
     p: &Panel,
     size: &Viewport,
     labels: &Labels,
@@ -382,9 +392,16 @@ pub(super) fn view(
     }
     toolbar
         .child(picker.build(kit, overlays))
-        .child(dimension(p, Axis::Width, &labels.width, enabled, theme))
+        .child(dimension(s, p, Axis::Width, &labels.width, enabled, theme))
         .child(label("×"))
-        .child(dimension(p, Axis::Height, &labels.height, enabled, theme))
+        .child(dimension(
+            s,
+            p,
+            Axis::Height,
+            &labels.height,
+            enabled,
+            theme,
+        ))
         .child(
             button(
                 if p.device.aspect_ratio.is_some() {

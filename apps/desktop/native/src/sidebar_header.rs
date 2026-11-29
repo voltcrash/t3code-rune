@@ -1,5 +1,5 @@
 use super::{Desktop, NEW_THREAD_ICON, Project, Workspace, add_project, label};
-use rune::{El, Icon, Key, KeyEvent, TextStyle, Tx, col, el, icon, row, text_input, tok};
+use rune::{El, Icon, Key, KeyEvent, TextStyle, Tx, col, el, icon, row, tok};
 use rune_kit::{Combobox, ComboboxOption, ComboboxState};
 use std::collections::HashSet;
 
@@ -75,6 +75,7 @@ impl Workspace {
             .map(|&i| self.threads[i].id.clone());
     }
     fn choose_scope(&mut self, id: &str, multi: bool) {
+        self.draft_menu = None;
         self.project_scope.choose(id, multi, &self.projects);
         self.filter();
     }
@@ -111,6 +112,9 @@ impl Desktop {
 }
 
 fn search_key(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.undo_sidebar_drafts_key(ev, tx, true) {
+        return true;
+    }
     let ws = &mut s.workspace;
     if ws.search.preedit().is_some()
         || ws.search.text.is_empty()
@@ -300,7 +304,7 @@ pub(super) fn empty_scope(s: &Desktop, theme: &tok::Theme) -> Option<El> {
 
 pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut Vec<El>) -> El {
     let ws = &s.workspace;
-    let edit = text_input(&ws.search, TextStyle::new(14., 400.))
+    let edit = rune::text_input(&ws.search, TextStyle::new(14., 400.))
         .key("thread-search")
         .label("Search threads")
         .min_w(0.)
@@ -311,6 +315,7 @@ pub(super) fn view(s: &Desktop, theme: &tok::Theme, dark: bool, overlays: &mut V
         .single_line()
         .on_edit(|s: &mut Desktop| &mut s.workspace.search)
         .on_input_change(|s: &mut Desktop, tx| {
+            s.new_threads.undo_claimed = false;
             s.workspace.query_changed();
             tx.scroll_to("thread-list", 0., 0.);
         })

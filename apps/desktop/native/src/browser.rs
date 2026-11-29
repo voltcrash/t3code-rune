@@ -7,7 +7,7 @@ mod menu;
 mod resize;
 
 use super::{Desktop, Request};
-use rune::{El, Icon, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, row, text_input, tok};
+use rune::{El, Icon, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, row, tok};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -441,7 +441,8 @@ pub(crate) fn view(
             theme,
             Desktop::toggle_browser,
         ));
-    let field = text_input(&p.address, TextStyle::new(13., 400.))
+    let field = s
+        .workspace_input(&p.address, TextStyle::new(13., 400.))
         .key("browser-address")
         .role("textbox")
         .label(&labels.address)
@@ -508,7 +509,15 @@ pub(crate) fn view(
     }
     let mut body = col().grow(1.).min_w(0.).h_full().child(top).child(toolbar);
     if let Some(size) = tab.and_then(|t| t.device.as_ref()) {
-        body = body.child(device::view(p, size, &labels.device, theme, kit, overlays));
+        body = body.child(device::view(
+            s,
+            p,
+            size,
+            &labels.device,
+            theme,
+            kit,
+            overlays,
+        ));
     }
     if let Some(error) = p
         .page
@@ -549,7 +558,7 @@ pub(crate) fn view(
         area = area.child(chooser::view(c, &labels.chooser, theme));
     }
     if let Some(d) = &p.page.dialog {
-        area = area.child(dialog::view(p, d, labels, theme));
+        area = area.child(dialog::view(s, p, d, labels, theme));
     }
     body = body.child(area);
     if !p.page.status.is_empty() {

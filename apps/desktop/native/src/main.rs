@@ -48,6 +48,9 @@ use workspace::{ConversationWindow, LiveStatus, LiveUpdate, Project, Thread, Wor
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Reply {
+    LandingProject {
+        project: Option<String>,
+    },
     ThreadFindAvailable {
         watch: u64,
         labels: Option<Box<workspace::thread_find::Labels>>,
@@ -743,6 +746,7 @@ enum Request<'a> {
         link: &'a str,
     },
     PrepareScratch,
+    PickLandingProject,
     PrepareLanding {
         project: Option<String>,
     },
@@ -1158,7 +1162,7 @@ impl Desktop {
                 return;
             }
         } else if !pairing
-            && (self.landing.project().is_some()
+            && (self.landing.in_progress_or_failed()
                 || matches!(
                     request,
                     Request::Thread { .. }
@@ -1811,6 +1815,14 @@ impl Desktop {
                     self.begin_landing(project);
                 }
             }
+            Reply::LandingProject { project } => {
+                if landing && matches!(self.landing, navigation::Landing::Choosing(_)) {
+                    self.landing = navigation::Landing::Index;
+                    if let Some(project) = project {
+                        self.begin_landing(project);
+                    }
+                }
+            }
             Reply::LaunchOptions {
                 record,
                 project,
@@ -2372,6 +2384,7 @@ fn start() -> io::Result<()> {
             let sidebar = s.reconcile_sidebar_menus();
             let stop = s.poll_stop(now, tx);
             let copied = s.poll_copy_feedback(tx);
+            let expired_discards = s.new_threads.expire_discards(now);
             let clock = s.workspace.poll_sidebar_clock(tx);
             let renamed = s.finish_title_on_blur();
             let resized = s.sidebar_layout.cancel_unfocused_drag(tx);
@@ -2387,6 +2400,7 @@ fn start() -> io::Result<()> {
                 || dictation
                 || stop
                 || copied
+                || expired_discards
                 || clock
                 || renamed
                 || resized
@@ -2469,6 +2483,9 @@ fn start() -> io::Result<()> {
                 || s.script_editor_open()
             {
                 return false;
+            }
+            if s.undo_sidebar_drafts_key(ev, tx, false) {
+                return true;
             }
             if s.zoom_key(ev, tx) {
                 return true;

@@ -36,7 +36,7 @@ impl Desktop {
     }
 }
 
-pub(super) fn view(p: &Panel, d: &Dialog, labels: &Labels, theme: &tok::Theme) -> El {
+pub(super) fn view(s: &Desktop, p: &Panel, d: &Dialog, labels: &Labels, theme: &tok::Theme) -> El {
     let id = d.id;
     let label = |name: &str| super::super::workspace::label(name, 13., 400., theme.text);
     let mut card = col()
@@ -77,7 +77,7 @@ pub(super) fn view(p: &Panel, d: &Dialog, labels: &Labels, theme: &tok::Theme) -
     } else if p.page.controlled {
         if d.prompt() {
             card = card.child(
-                text_input(&p.answer, TextStyle::new(13., 400.))
+                s.workspace_input(&p.answer, TextStyle::new(13., 400.))
                     .key("browser-response")
                     .label(&labels.response)
                     .single_line()

@@ -1,6 +1,6 @@
 //! The web's `SavedViewsMenu`: named sets of a list's search, filters and sort, kept on this device.
 use crate::{Desktop, Request, workspace::label};
-use rune::{El, Icon, TextEdit, TextStyle, col, el, icon, row, text_input, tok};
+use rune::{El, Icon, TextEdit, TextStyle, col, el, icon, row, tok};
 use rune_kit::{Kit, Menu, MenuItem, glyphs};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -350,7 +350,8 @@ pub(crate) fn dialog<L: SavedList>(s: &Desktop, theme: &tok::Theme, overlays: &m
     };
     let list = L::labels(labels);
     let error = name_error::<L>(s, labels);
-    let field = text_input(input, TextStyle::new(14., 400.))
+    let field = s
+        .workspace_input(input, TextStyle::new(14., 400.))
         .key(format!("{}-name", L::KEY))
         .label(&labels.name)
         .placeholder(&list.placeholder, theme.text_secondary)

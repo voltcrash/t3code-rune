@@ -334,6 +334,7 @@ pub(super) fn view(
                         &mut s.workspace.drafts.get_mut(&input_id).unwrap().editor
                     })
                     .on_input_change(move |s: &mut Desktop, _| {
+                        s.new_threads.undo_claimed = false;
                         if let Some(draft) = s.workspace.drafts.get_mut(&edit_id) {
                             draft.operation = None;
                             crate::attachments::release_unreachable(

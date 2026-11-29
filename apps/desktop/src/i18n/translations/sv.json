@@ -535,5 +535,9 @@
   "3364346f40934e88": "Visa alla projekt",
   "ffedb03b620f97a9": "Ej skickat utkast",
   "20283eb1dd6119f9": "{count, plural, one {{count} bilaga} other {{count} bilagor}}",
-  "32fc9124998ebc18": "Lokal"
+  "32fc9124998ebc18": "Lokal",
+  "3f0d3c192663b1fe": "Kasta utkast",
+  "efbb7a3db4ec98a2": "Kastad,",
+  "38fb2b94e5b0d575": "Kastade {count},",
+  "992fa6e20cf2d8dc": "{shortcut} för att ångra"
 }

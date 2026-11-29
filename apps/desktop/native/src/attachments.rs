@@ -318,6 +318,9 @@ impl Target {
             })
             .on_input_paste(move |app: &mut Desktop, content, _| paste.paste(app, content))
             .on_input_key(move |app: &mut Desktop, key, tx| {
+                if app.undo_sidebar_drafts_key(key, tx, true) {
+                    return true;
+                }
                 const PASTE_AS_TEXT: rune::Chord = rune::Chord::new(rune::ChordKey::Char('v'))
                     .with(rune::ChordMod::Primary)
                     .with(rune::ChordMod::Shift);
@@ -357,6 +360,7 @@ impl Target {
         if app.pending || !app.can_operate || !self.active(app) {
             return;
         }
+        app.new_threads.undo_claimed = false;
         let change = |files: &mut Vec<Selection>, edit: &mut rune::TextEdit| {
             release_unreachable(files, edit);
             change(files, edit);

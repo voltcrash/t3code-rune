@@ -1475,6 +1475,16 @@ async function handleWorkspaceRequest(request, reply) {
           show_all: m(msg("Show all projects")),
         },
         sidebar_draft_labels: {
+          undo: {
+            discard: m(msg("Discard draft")),
+            one: m(msg("Discarded,")),
+            multiple: m(msg("Discarded {count},", { count: "{count}" })),
+            action: m(
+              msg("{shortcut} to undo", {
+                shortcut: Effect.runSync(HostProcess.Platform) === "darwin" ? "⌘Z" : "Ctrl+Z",
+              }),
+            ),
+          },
           unsent: m(msg("Unsent draft")),
           attachments: Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }, (_, index) =>
             m(
@@ -2269,6 +2279,8 @@ try {
       if (visibleThread !== request.thread) leaveThread();
       visibleThread = request.thread;
       updateVisibleVisit();
+    } else if (request?.type === "picklandingproject") {
+      reply({ type: "landingproject", project: workspaceFeed?.pickLandingProject() });
     } else if (request?.type === "preparelanding") {
       void prepareLanding(request.project, reply);
     } else if (request?.type === "setsavedviews") {

@@ -50,7 +50,7 @@ use super::{
 };
 use rune::{
     Cx, El, FileDialogOptions, GrowthSpec, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row,
-    spacer, text, text_input, tok,
+    spacer, text, tok,
 };
 use rune_kit::MarkdownStyle;
 use serde::Deserialize;
@@ -317,6 +317,7 @@ pub(super) struct Workspace {
     pub(crate) project_picker_labels: palette::ProjectPickerLabels,
     pub(super) scoped_empty_labels: Option<Box<ScopedEmptyLabels>>,
     pub(super) sidebar_draft_labels: Option<Box<sidebar_drafts::Labels>>,
+    draft_menu: Option<(String, (f32, f32))>,
     actions: thread_actions::Actions,
     pub(crate) browser: crate::browser::Browser,
     pub(crate) issues: crate::issues::Issues,
@@ -400,6 +401,7 @@ impl Workspace {
             project_picker_labels: Default::default(),
             scoped_empty_labels: None,
             sidebar_draft_labels: None,
+            draft_menu: None,
             drawer: Default::default(),
             sidebar_relocated: Default::default(),
             environment_id: None,
@@ -779,7 +781,7 @@ impl Desktop {
     }
 
     pub(super) fn retry_landing(&mut self) {
-        if self.landing.project().is_some() {
+        if self.landing.in_progress_or_failed() {
             self.leave_landing();
             self.landing = Landing::Index;
         }
@@ -918,6 +920,7 @@ impl Desktop {
     }
 
     pub(crate) fn close_sidebar_menus(&mut self) {
+        self.workspace.draft_menu = None;
         self.workspace.project_scope.close();
         self.workspace.actions.close_menu();
     }
@@ -926,18 +929,27 @@ impl Desktop {
         if !self.workspace.sidebar_relocated.replace(false)
             && self.workspace.row_clock.mounted.get()
         {
-            return false;
+            return self
+                .workspace
+                .draft_menu
+                .take_if(|(id, _)| {
+                    !self.new_threads.can_discard(id)
+                        || !self.workspace.search.text.trim().is_empty()
+                })
+                .is_some();
         }
+        let draft_menu = self.workspace.draft_menu.take().is_some();
         let scope = self.workspace.project_scope.is_open();
         if scope {
             self.workspace.project_scope.close();
         }
-        self.workspace.actions.close_sidebar_menu() || scope
+        self.workspace.actions.close_sidebar_menu() || scope || draft_menu
     }
 
     pub(super) fn close_sidebar_drawer(&mut self) {
         if self.workspace.drawer.get() == Some(true) {
             self.workspace.drawer.set(Some(false));
+            self.workspace.draft_menu = None;
             self.workspace.project_scope.close();
             self.workspace.actions.close_sidebar_menu();
         }
@@ -1489,6 +1501,7 @@ fn shelf_header(ws: &Workspace, shelf: Shelf, theme: &tok::Theme) -> El {
 
 fn sidebar(
     s: &Desktop,
+    cx: &Cx<Desktop>,
     bar: Topbar,
     size: [f32; 2],
     theme: &tok::Theme,
@@ -1531,7 +1544,7 @@ fn sidebar(
         })
         .children(
             query_empty
-                .then(|| sidebar_drafts::rows(s, theme, dark))
+                .then(|| sidebar_drafts::rows(s, theme, dark, overlays))
                 .flatten(),
         )
         .child(
@@ -1652,10 +1665,13 @@ fn sidebar(
             .child(crate::appearance::trigger(theme))
             .children(crate::pull_requests::trigger(s, theme))
             .children(crate::issues::trigger(s, theme))
-            .children(crate::usage::trigger(s, theme))
-            .child(spacer());
+            .children(crate::usage::trigger(s, theme));
     }
-    let content = sidebar.child(footer.children(crate::updates::sidebar(s, theme)));
+    let content = sidebar.child(
+        footer
+            .children(sidebar_drafts::notice(s, cx, theme).or_else(|| back.is_none().then(spacer)))
+            .children(crate::updates::sidebar(s, theme)),
+    );
     col()
         .w(width)
         .h_full()
@@ -1913,7 +1929,8 @@ fn projects_view(s: &Desktop, theme: &tok::Theme, dark: bool) -> El {
         area = area.child(label(environment, 13.0, 400.0, theme.text_secondary).py(8.0));
     }
     if let Some(field) = &s.project_path {
-        let input = text_input(field, TextStyle::new(14.0, 400.0))
+        let input = s
+            .workspace_input(field, TextStyle::new(14.0, 400.0))
             .key("project-path")
             .label("Folder path on this environment")
             .single_line()
@@ -2104,7 +2121,7 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
         leading: inset.leading,
         trailing,
     };
-    let landing = s.landing.project().is_some();
+    let landing = s.landing.in_progress_or_failed();
     let empty = (s.workspace.projects.is_empty()
         || (matches!(s.landing, Landing::Index)
             && s.can_operate
@@ -2480,6 +2497,7 @@ pub(super) fn view(s: &Desktop, cx: &mut Cx<Desktop>, theme: &tok::Theme) -> El 
         let mut sidebar_overlays = Vec::new();
         let side = sidebar(
             s,
+            cx,
             bar,
             [width, viewport[1]],
             theme,

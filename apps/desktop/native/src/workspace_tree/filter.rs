@@ -1,5 +1,5 @@
 use super::{Desktop, Directory, Entry, Explorer, Input, Kind, Rc};
-use rune::{El, Key, KeyEvent, TextEdit, TextStyle, Tx, text_input, tok};
+use rune::{El, Key, KeyEvent, TextEdit, TextStyle, Tx, tok};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
@@ -165,7 +165,7 @@ pub(super) fn find(s: &mut Desktop, ev: &KeyEvent, tx: &mut Tx, preview_only: bo
 }
 
 pub(super) fn field(tree: &Explorer, theme: &tok::Theme, kit: &rune_kit::Kit) -> El {
-    text_input(&tree.query, TextStyle::new(12., 400.))
+    rune::text_input(&tree.query, TextStyle::new(12., 400.))
         .key("workspace-file-search")
         .label("Search files")
         .placeholder("Search files", theme.text_secondary)
@@ -178,8 +178,14 @@ pub(super) fn field(tree: &Explorer, theme: &tok::Theme, kit: &rune_kit::Kit) ->
         .focus_ring(1., 0., kit.c.border_focus)
         .color(theme.text)
         .on_edit(|s: &mut Desktop| &mut s.workspace.explorer.as_mut().unwrap().query)
-        .on_input_change(|s: &mut Desktop, _| s.filter_tree())
+        .on_input_change(|s: &mut Desktop, _| {
+            s.new_threads.undo_claimed = false;
+            s.filter_tree();
+        })
         .on_input_key(|s: &mut Desktop, ev, tx: &mut Tx| {
+            if s.undo_sidebar_drafts_key(ev, tx, true) {
+                return true;
+            }
             if find(s, ev, tx, false) {
                 return true;
             }

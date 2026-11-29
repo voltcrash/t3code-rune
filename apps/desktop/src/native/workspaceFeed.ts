@@ -411,6 +411,7 @@ export function watchWorkspace(
   });
   return {
     initialLanding,
+    pickLandingProject,
     selectDraftModels: draftModels.select,
     selectBanner: draftModels.selectBanner,
     git,

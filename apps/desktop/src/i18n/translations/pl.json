@@ -535,5 +535,9 @@
   "3364346f40934e88": "Pokaż wszystkie projekty",
   "ffedb03b620f97a9": "Niewysłany szkic",
   "20283eb1dd6119f9": "{count, plural, one {{count} załącznik} few {{count} załączniki} many {{count} załączników} other {{count} załączników}}",
-  "32fc9124998ebc18": "Lokalne"
+  "32fc9124998ebc18": "Lokalne",
+  "3f0d3c192663b1fe": "Odrzuć szkic",
+  "efbb7a3db4ec98a2": "Odrzucone,",
+  "38fb2b94e5b0d575": "Odrzucone {count},",
+  "992fa6e20cf2d8dc": "{shortcut}, aby cofnąć"
 }
