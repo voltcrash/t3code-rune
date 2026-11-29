@@ -2607,6 +2607,7 @@ fn start() -> io::Result<()> {
             }
             if s.dictation_shortcut(ev, tx)
                 || s.thread_action_shortcut(ev, tx)
+                || s.workspace_mode_shortcut(ev, tx)
                 || s.model_shortcut(ev, tx)
                 || s.permission_shortcut(ev, tx)
             {
